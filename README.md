@@ -23,6 +23,7 @@ Auth + Storage) · Tailwind CSS · Ollama (replaceable adapter).
 5. [Production deployment](#production-deployment)
 6. [Security model](#security-model)
 7. [Known gaps & assumptions](#known-gaps--assumptions)
+8. [Connecting the AI & "training" it on your data](docs/ai-model-and-data.md) — RAG vs fine-tuning, tunnel setup, ingestion checklist
 
 ## Features
 
