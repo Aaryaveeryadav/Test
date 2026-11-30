@@ -32,7 +32,67 @@ export const getStudentContext = cache(async function getStudentContext(
   profile: Profile
 ): Promise<StudentContext | null> {
   const admin = createAdminClient()
-  const { data: enr } = await admin
+
+  // Legacy path (two round trips): used as a self-healing fallback if the
+  // single-query embedded shape below ever fails.
+  const legacy = async (): Promise<StudentContext | null> => {
+    const { data: enr } = await admin
+      .from('enrollments')
+      .select(
+        `school_class_id, school_classes!inner(
+          id, section, academic_year, school_id,
+          schools(name, status),
+          classes(id, grade, label, boards(name, code))
+        )`
+      )
+      .eq('student_id', profile.id)
+      .eq('status', 'active')
+      .maybeSingle()
+    if (!enr?.school_classes) return null
+    const lsc = enr.school_classes as unknown as {
+      id: string
+      section: string
+      academic_year: string
+      school_id: string
+      schools: { name: string; status: string }
+      classes: { id: string; grade: number; label: string | null; boards: { name: string; code: string } | null }
+    }
+    if (lsc.schools.status !== 'active') return null
+    const { data: cs } = await admin
+      .from('class_subjects')
+      .select('subjects(id, name, code, status)')
+      .eq('school_class_id', lsc.id)
+    const lSubjects = (cs ?? [])
+      .map((row) => row.subjects as unknown as { id: string; name: string; code: string; status: string })
+      .filter((s) => s && s.status === 'active')
+      .sort((a, b) => a.name.localeCompare(b.name))
+    return buildContext(lsc, lSubjects)
+  }
+
+  const buildContext = (
+    sc: {
+      id: string
+      section: string
+      academic_year: string
+      school_id: string
+      schools: { name: string; status: string }
+      classes: { id: string; grade: number; label: string | null; boards: { name: string; code: string } | null }
+    },
+    subjects: { id: string; name: string; code: string }[]
+  ): StudentContext => ({
+    schoolId: sc.school_id,
+    schoolName: sc.schools.name,
+    boardName: sc.classes.boards?.name ?? '—',
+    boardCode: sc.classes.boards?.code ?? '',
+    grade: sc.classes.grade,
+    schoolClassId: sc.id,
+    className: sc.classes.label ?? `Class ${sc.classes.grade}`,
+    section: sc.section,
+    academicYear: sc.academic_year,
+    subjects
+  })
+
+  const { data: enr, error: enrError } = await admin
     .from('enrollments')
     .select(
       `school_class_id, school_classes!inner(
@@ -46,6 +106,11 @@ export const getStudentContext = cache(async function getStudentContext(
     .eq('status', 'active')
     .maybeSingle()
 
+  if (enrError) {
+    // Embedded shape rejected (e.g. schema drift) — retry the legacy path.
+    console.error('student_context_embed_error', enrError.message)
+    return legacy()
+  }
   if (!enr?.school_classes) return null
   const sc = enr.school_classes as unknown as {
     id: string
@@ -59,23 +124,16 @@ export const getStudentContext = cache(async function getStudentContext(
 
   if (sc.schools.status !== 'active') return null
 
+  // If the embed came back without a class_subjects array, fall back rather
+  // than showing the student an empty subject list.
+  if (!Array.isArray(sc.class_subjects)) return legacy()
+
   const subjects = (sc.class_subjects ?? [])
     .map((row) => row.subjects)
     .filter((s): s is { id: string; name: string; code: string; status: string } => Boolean(s && s.status === 'active'))
     .sort((a, b) => a.name.localeCompare(b.name))
 
-  return {
-    schoolId: sc.school_id,
-    schoolName: sc.schools.name,
-    boardName: sc.classes.boards?.name ?? '—',
-    boardCode: sc.classes.boards?.code ?? '',
-    grade: sc.classes.grade,
-    schoolClassId: sc.id,
-    className: sc.classes.label ?? `Class ${sc.classes.grade}`,
-    section: sc.section,
-    academicYear: sc.academic_year,
-    subjects
-  }
+  return buildContext(sc, subjects)
 })
 
 // ---------------------------------------------------------------------------
