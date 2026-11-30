@@ -31,12 +31,15 @@ export interface StoredAnswer {
 }
 
 export function questionKey(subjectId: string, question: string): string {
-  const normalized = question
+  let normalized = question
     .toLowerCase()
     .replace(/[\u200b-\u200d\uFEFF]/g, '')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
     .replace(/\s+/g, ' ')
+  // demo PYQ texts are stored with a trailing " [DEMO]" marker; ignore it so a
+  // student typing the question cleanly still hits the same stored answer
+  if (normalized.endsWith(' demo')) normalized = normalized.slice(0, -' demo'.length)
   return createHash('sha256').update(`${subjectId}::${normalized}`).digest('hex').slice(0, 32)
 }
 
