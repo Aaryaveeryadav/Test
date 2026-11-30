@@ -1,10 +1,15 @@
 import 'server-only'
 import { redirect } from 'next/navigation'
+import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import { ROLE_HOME, type Profile, type Role } from '@/lib/types'
 
-/** Read the trusted profile for the signed-in user (null if not signed in). */
-export async function getProfile(): Promise<Profile | null> {
+/**
+ * Read the trusted profile for the signed-in user (null if not signed in).
+ * React.cache dedupes this per request: the (app) layout and each page both
+ * call it, but the auth round trips happen only ONCE per navigation.
+ */
+export const getProfile = cache(async function getProfile(): Promise<Profile | null> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return null
@@ -15,7 +20,7 @@ export async function getProfile(): Promise<Profile | null> {
     .maybeSingle()
   if (!data) return null
   return data as Profile
-}
+})
 
 /** Require any signed-in user with an approved profile. */
 export async function requireProfile(): Promise<Profile> {
