@@ -1,4 +1,5 @@
 import 'server-only'
+import { cache } from 'react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { TutorScope } from '@/lib/ai/tutor'
 import type { Profile } from '@/lib/types'
@@ -20,7 +21,16 @@ export interface StudentContext {
   subjects: { id: string; name: string; code: string }[]
 }
 
-export async function getStudentContext(profile: Profile): Promise<StudentContext | null> {
+/**
+ * React.cache: the (app) layout and the page both call this during one
+ * navigation — the DB round trips happen only ONCE per request.
+ * The subjects ride in the SAME query as the enrollment (PostgREST nested
+ * embedding through school_classes → class_subjects → subjects), so the whole
+ * student context costs a single round trip instead of two serial ones.
+ */
+export const getStudentContext = cache(async function getStudentContext(
+  profile: Profile
+): Promise<StudentContext | null> {
   const admin = createAdminClient()
   const { data: enr } = await admin
     .from('enrollments')
@@ -28,7 +38,8 @@ export async function getStudentContext(profile: Profile): Promise<StudentContex
       `school_class_id, school_classes!inner(
         id, section, academic_year, school_id,
         schools(name, status),
-        classes(id, grade, label, boards(name, code))
+        classes(id, grade, label, boards(name, code)),
+        class_subjects(subjects(id, name, code, status))
       )`
     )
     .eq('student_id', profile.id)
@@ -43,18 +54,14 @@ export async function getStudentContext(profile: Profile): Promise<StudentContex
     school_id: string
     schools: { name: string; status: string }
     classes: { id: string; grade: number; label: string | null; boards: { name: string; code: string } | null }
+    class_subjects: { subjects: { id: string; name: string; code: string; status: string } | null }[] | null
   }
 
   if (sc.schools.status !== 'active') return null
 
-  const { data: cs } = await admin
-    .from('class_subjects')
-    .select('subjects(id, name, code, status)')
-    .eq('school_class_id', sc.id)
-
-  const subjects = (cs ?? [])
-    .map((row) => row.subjects as unknown as { id: string; name: string; code: string; status: string })
-    .filter((s) => s && s.status === 'active')
+  const subjects = (sc.class_subjects ?? [])
+    .map((row) => row.subjects)
+    .filter((s): s is { id: string; name: string; code: string; status: string } => Boolean(s && s.status === 'active'))
     .sort((a, b) => a.name.localeCompare(b.name))
 
   return {
@@ -69,7 +76,7 @@ export async function getStudentContext(profile: Profile): Promise<StudentContex
     academicYear: sc.academic_year,
     subjects
   }
-}
+})
 
 // ---------------------------------------------------------------------------
 // Teacher assignments
@@ -197,14 +204,16 @@ export async function getTutorScope(
   const subject = ctx.subjects.find((s) => s.id === subjectId)
   if (!subject) return null // subject not enabled for this student
 
-  const chapters = await getSubjectChapters(subjectId)
+  // Chapters and topic overrides are independent — fetch them concurrently.
+  const [chapters, overrides] = await Promise.all([
+    getSubjectChapters(subjectId),
+    getTopicOverrideMap(ctx.schoolClassId, subjectId)
+  ])
   let chapter: ChapterWithTopics | null = null
   if (chapterId) {
     chapter = chapters.find((c) => c.id === chapterId) ?? null
     if (!chapter) return null // chapter not in this subject
   }
-
-  const overrides = await getTopicOverrideMap(ctx.schoolClassId, subjectId)
   const relevantChapters = chapter ? [chapter] : chapters
   const allowedTopics = relevantChapters.flatMap((c) =>
     c.topics

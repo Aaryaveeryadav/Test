@@ -16,6 +16,22 @@ export async function middleware(request: NextRequest) {
   // App not configured yet (no env vars): let pages through; they show a setup notice.
   if (!supabaseUrl || !supabaseAnonKey) return NextResponse.next()
 
+  const { pathname } = request.nextUrl
+
+  // Fast path: no session cookie at all → the request cannot be signed in, so
+  // skip BOTH auth round trips (getUser + profile). Public paths pass through;
+  // everything else goes straight to /login.
+  const hasSessionCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith('sb-') && c.name.includes('auth-token'))
+  if (!hasSessionCookie) {
+    if (PUBLIC_PATHS.includes(pathname)) return NextResponse.next()
+    const url = request.nextUrl.clone()
+    url.pathname = '/login'
+    url.searchParams.set('next', pathname)
+    return NextResponse.redirect(url)
+  }
+
   let response = NextResponse.next({ request })
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
     cookies: {
@@ -33,15 +49,11 @@ export async function middleware(request: NextRequest) {
   // NOTE: getUser() (not getSession()) — validates the JWT with the server.
   const { data: userData, error: userError } = await supabase.auth.getUser()
   const user = userData?.user ?? null
-  const { pathname } = request.nextUrl
 
   // Degraded mode: the auth server is unreachable but a session cookie exists.
   // Let the request through — server pages do their own authorization and will
   // surface a clear error instead of trapping the user in a redirect loop.
-  const hasSessionCookie = request.cookies
-    .getAll()
-    .some((c) => c.name.startsWith('sb-') && c.name.includes('auth-token'))
-  if (userError && hasSessionCookie) return response
+  if (userError) return response
 
   if (!user) {
     if (PUBLIC_PATHS.includes(pathname)) return response
