@@ -26,15 +26,6 @@ export interface Profile {
   created_at?: string
 }
 
-export type TutorMode = 'concept' | 'steps' | 'board' | 'alternate'
-
-export const TUTOR_MODES: { id: TutorMode; label: string; hint: string }[] = [
-  { id: 'concept', label: 'Simple explanation', hint: 'Understand the idea clearly' },
-  { id: 'steps', label: 'Step-by-step solution', hint: 'Solved one step at a time' },
-  { id: 'board', label: 'Board-exam answer', hint: 'How to write it for full marks' },
-  { id: 'alternate', label: 'Alternate method / analogy', hint: 'Another way to think about it' }
-]
-
 export type AnswerCase = 'covered' | 'application' | 'out_of_scope' | 'unclear'
 
 export interface Citation {

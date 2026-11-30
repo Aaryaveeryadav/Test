@@ -15,8 +15,7 @@ const bodySchema = z.object({
   chat_id: z.string().uuid().nullish(),
   subject_id: z.string().uuid(),
   chapter_id: z.string().uuid().nullish(),
-  message: z.string().min(2).max(2000),
-  mode: z.enum(['concept', 'steps', 'board', 'alternate'])
+  message: z.string().min(2).max(2000)
 })
 
 /**
@@ -115,7 +114,7 @@ export async function POST(req: NextRequest) {
         chat_id: chatId,
         role: 'assistant',
         content,
-        mode: body.mode,
+        mode: null,
         answer_case: 'covered',
         label: stored.status === 'verified' ? 'Verified answer store' : 'Answer store',
         concept: null,
@@ -136,7 +135,7 @@ export async function POST(req: NextRequest) {
         chat_id: chatId,
         role: 'assistant',
         content,
-        mode: body.mode,
+        mode: null,
         answer_case: 'covered',
         label: stored.status === 'verified' ? 'Verified answer store' : 'Answer store',
         concept: null,
@@ -171,7 +170,6 @@ export async function POST(req: NextRequest) {
   try {
     const result = await answerQuestion({
       question: body.message,
-      mode: body.mode,
       scope,
       history
     })
@@ -179,29 +177,22 @@ export async function POST(req: NextRequest) {
     // Remember this answer so the next student asking the same question gets
     // it instantly. Only grounded, cited answers are stored — extension
     // answers and out-of-scope replies are never reused as grounded ones.
-    if (result.answer_case === 'covered' && result.citations.length > 0) {
+    if ((result.answer_case === 'covered' || result.answer_case === 'application') && result.approaches.length > 0) {
       try {
         await saveStoredAnswer(admin, {
           subjectId: scopeSubject,
           chapterId: scopeChapter,
           question: body.message,
-          summary: result.answer_md.split('\n')[0].replace(/\*\*/g, '').slice(0, 300),
-          approaches: [
-            {
-              label: result.label || 'Tutor answer',
-              kind: 'explanation',
-              steps: result.answer_md
-                .split('\n')
-                .filter((l) => l.trim())
-                .slice(0, 12),
-              answer: ''
-            }
-          ],
-          citations: result.citations.map((c) => ({
-            label: [c.source_title, c.chapter ?? '', c.page_number ? `p.${c.page_number}` : '', c.exam_year ? String(c.exam_year) : '']
-              .filter(Boolean)
-              .join(', ')
-          })),
+          summary: result.summary || result.label,
+          approaches: result.approaches,
+          citations:
+            result.answer_case === 'covered'
+              ? result.citations.map((c) => ({
+                  label: [c.source_title, c.chapter ?? '', c.page_number ? `p.${c.page_number}` : '', c.exam_year ? String(c.exam_year) : '']
+                    .filter(Boolean)
+                    .join(', ')
+                }))
+              : [],
           model: process.env.OLLAMA_CHAT_MODEL || 'local',
           status: 'drafted'
         })
@@ -221,7 +212,7 @@ export async function POST(req: NextRequest) {
         chat_id: chatId,
         role: 'assistant',
         content: result.answer_md,
-        mode: body.mode,
+        mode: null,
         answer_case: result.answer_case,
         label: result.label,
         concept: result.concept,
@@ -241,7 +232,7 @@ export async function POST(req: NextRequest) {
         chat_id: chatId,
         role: 'assistant',
         content: result.answer_md,
-        mode: body.mode,
+        mode: null,
         answer_case: result.answer_case,
         label: result.label,
         concept: result.concept,

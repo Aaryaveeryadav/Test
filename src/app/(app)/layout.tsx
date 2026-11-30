@@ -14,7 +14,24 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const lang = resolveLang((await cookies()).get(LANG_COOKIE)?.value)
 
   let schoolName: string | null = null
-  if (profile.school_id) {
+  let studentCtx: Awaited<ReturnType<typeof getStudentContext>> = null
+
+  if (profile.role === 'student') {
+    // Student context already carries the school name; only fall back to a
+    // direct lookup when the student has no active enrollment.
+    studentCtx = await getStudentContext(profile)
+    if (studentCtx?.schoolName) {
+      schoolName = studentCtx.schoolName
+    } else if (profile.school_id) {
+      const admin = createAdminClient()
+      const { data: school } = await admin
+        .from('schools')
+        .select('name, status')
+        .eq('id', profile.school_id)
+        .maybeSingle()
+      schoolName = school ? `${school.name}${school.status === 'suspended' ? ' (suspended)' : ''}` : null
+    }
+  } else if (profile.school_id) {
     const admin = createAdminClient()
     const { data: school } = await admin
       .from('schools')
@@ -23,9 +40,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       .maybeSingle()
     schoolName = school ? `${school.name}${school.status === 'suspended' ? ' (suspended)' : ''}` : null
   }
-
-  let studentCtx: Awaited<ReturnType<typeof getStudentContext>> = null
-  if (profile.role === 'student') studentCtx = await getStudentContext(profile)
 
   return (
     <div className="min-h-dvh">

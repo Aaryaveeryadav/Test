@@ -111,7 +111,7 @@ export function renderStoredAnswer(stored: StoredAnswer): string {
   const parts: string[] = []
   parts.push(`**${stored.summary}**`)
   stored.approaches.forEach((a, i) => {
-    parts.push(`\n**Way ${i + 1} — ${a.label}** *(${KIND_TITLE[a.kind] ?? 'Method'})*\n`)
+    parts.push(`\n**Approach ${i + 1} — ${a.label}** *(${KIND_TITLE[a.kind] ?? 'Method'})*\n`)
     a.steps.forEach((s, j) => parts.push(`${j + 1}. ${s}`))
     if (a.answer && a.answer !== stored.summary) parts.push(`\n**Answer:** ${a.answer}`)
   })

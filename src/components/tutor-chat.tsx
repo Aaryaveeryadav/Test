@@ -9,7 +9,7 @@ import { SubmitButton } from '@/components/action-form'
 import { flagMessage } from '@/actions/student-actions'
 import { parseDiagram } from '@/lib/ai/diagram-schema'
 import { cn } from '@/lib/utils'
-import { TUTOR_MODES, type ChatListItem, type ChatMessageRow, type TutorMode } from '@/lib/types'
+import type { ChatListItem, ChatMessageRow } from '@/lib/types'
 
 interface ScopeInfo {
   schoolName: string
@@ -42,7 +42,6 @@ export function TutorChat({
   const [chapterId, setChapterId] = useState<string | null>(initialChapterId)
   const [chatId, setChatId] = useState<string | null>(initialChatId)
   const [messages, setMessages] = useState<ChatMessageRow[]>(initialMessages)
-  const [mode, setMode] = useState<TutorMode>('concept')
   const [input, setInput] = useState(initialText)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -90,13 +89,13 @@ export function TutorChat({
     const tempId = `temp-${now}`
     setMessages((m) => [
       ...m,
-      { id: tempId, chat_id: chatId ?? '', role: 'user', content: question, mode, answer_case: null, label: null, concept: null, citations: null, diagram: null, needs_followup: null, flag_status: 'none', created_at: now }
+      { id: tempId, chat_id: chatId ?? '', role: 'user', content: question, mode: null, answer_case: null, label: null, concept: null, citations: null, diagram: null, needs_followup: null, flag_status: 'none', created_at: now }
     ])
     try {
       const res = await fetch('/api/tutor', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ chat_id: chatId, subject_id: subjectId, chapter_id: chapterId, message: question, mode })
+        body: JSON.stringify({ chat_id: chatId, subject_id: subjectId, chapter_id: chapterId, message: question })
       })
       const json = await res.json()
       if (!res.ok) {
@@ -200,7 +199,7 @@ export function TutorChat({
           {messages.length === 0 ? (
             <div className="py-10 text-center text-sm text-slate-400">
               <Bot className="mx-auto mb-2 h-8 w-8 text-slate-300" />
-              <p>Ask a question from your syllabus — answers come from your school&apos;s approved material and the local AI model.</p>
+              <p>Ask a question from your syllabus — every answer gives you four different approaches and a diagram when it helps, from your school&apos;s approved material and the local AI model.</p>
               <p className="mt-1 text-xs">The tutor only helps with your enabled board, class and subject.</p>
             </div>
           ) : null}
@@ -216,7 +215,7 @@ export function TutorChat({
           {sending ? (
             <div className="flex items-center gap-2 text-sm text-slate-500">
               <Loader2 className="h-4 w-4 animate-spin" />
-              Tutor is thinking — retrieving approved material and answering with the local model…
+              Working out four approaches and a figure with the local model — this can take up to a minute…
             </div>
           ) : null}
           {error ? (
@@ -229,25 +228,8 @@ export function TutorChat({
           ) : null}
         </div>
 
-        {/* Mode selector + input */}
+        {/* Question input — every ask returns four approaches + a figure */}
         <div className="border-t p-3">
-          <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label="Learning mode">
-            {TUTOR_MODES.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                title={m.hint}
-                onClick={() => setMode(m.id)}
-                className={cn(
-                  'rounded-full px-3 py-1.5 text-xs font-semibold transition-colors',
-                  mode === m.id ? 'bg-rose-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                )}
-                aria-pressed={mode === m.id}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
           <div className="flex gap-2">
             <textarea
               value={input}
@@ -334,8 +316,9 @@ function AssistantMessage({ message }: { message: ChatMessageRow }) {
         {message.from_store ? (
           <Badge tone="green">⚡ Instant — from the answer store (GPU not needed)</Badge>
         ) : null}
-        {message.mode ? <Badge tone="slate">{TUTOR_MODES.find((t) => t.id === message.mode)?.label ?? message.mode}</Badge> : null}
+        {message.mode ? <Badge tone="slate">{message.mode}</Badge> : null}
       </div>
+      {diagram ? <Diagram data={diagram} /> : null}
       <Markdown>{message.content}</Markdown>
       {message.concept ? (
         <p className="mt-2 text-xs text-rose-700">
@@ -343,7 +326,6 @@ function AssistantMessage({ message }: { message: ChatMessageRow }) {
           Builds on syllabus concept: <strong>{message.concept}</strong>
         </p>
       ) : null}
-      {diagram ? <Diagram data={diagram} /> : null}
       {message.needs_followup ? (
         <p className="mt-2 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-800">{message.needs_followup}</p>
       ) : null}

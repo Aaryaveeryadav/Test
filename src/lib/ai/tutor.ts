@@ -3,7 +3,9 @@ import { chatJson, OllamaError } from '@/lib/ai/ollama'
 import { parseDiagram } from '@/lib/ai/diagram-schema'
 import { retrievePassages, type RetrievedPassage } from '@/lib/retrieval'
 import { createAdminClient } from '@/lib/supabase/admin'
-import type { AnswerCase, Citation, TutorMode } from '@/lib/types'
+import { SOLVE_INSTRUCTIONS } from '@/lib/ai/solve-policy'
+import type { StoredApproach } from '@/lib/answer-store'
+import type { AnswerCase, Citation } from '@/lib/types'
 
 const SOURCE_LABELS: Record<string, string> = {
   textbook: 'Textbook',
@@ -30,7 +32,6 @@ export interface TutorScope {
 
 export interface TutorRequest {
   question: string
-  mode: TutorMode
   scope: TutorScope
   history: { role: 'user' | 'assistant'; content: string }[]
 }
@@ -38,6 +39,8 @@ export interface TutorRequest {
 export interface TutorResult {
   answer_case: AnswerCase
   label: string
+  summary: string
+  approaches: StoredApproach[]
   answer_md: string
   citations: Citation[]
   concept: string | null
@@ -47,18 +50,9 @@ export interface TutorResult {
   semantic_used: boolean
 }
 
-const MODE_INSTRUCTIONS: Record<TutorMode, string> = {
-  concept:
-    'MODE: SIMPLE EXPLANATION — Explain the concept simply for a school student. Use short paragraphs, plain language, one everyday example. Define any new term in one line.',
-  steps:
-    'MODE: STEP-BY-STEP SOLUTION — Give a numbered, step-by-step solution. Show the reasoning for each step, then state the final answer clearly at the end.',
-  board:
-    'MODE: BOARD-EXAM ANSWER — Write the answer the way it should be written in a board exam to score full marks: crisp points, correct technical terms, the required formula, and neat structure (definition, main answer, conclusion if relevant).',
-  alternate:
-    "MODE: ALTERNATE METHOD / ANALOGY — Offer a genuinely different method or a helpful analogy for the SAME question. IMPORTANT: if there is really only one valid method, say so honestly and instead give the best method with clear reasoning — never invent fake 'alternative' methods."
-}
+const KINDS = ['derivation', 'explanation', 'verification', 'analogy'] as const
 
-function buildSystemPrompt(scope: TutorScope, mode: TutorMode): string {
+function buildSystemPrompt(scope: TutorScope): string {
   const topics = scope.allowedTopics.length
     ? scope.allowedTopics.map((t) => (t.emphasized ? `${t.title} (emphasized by teacher)` : t.title)).join('; ')
     : 'NONE ENABLED FOR THIS SCOPE'
@@ -70,18 +64,35 @@ Your current scope: ${scopeLine}. Enabled topics: ${topics}.
 
 You must answer in exactly ONE of these cases:
 1. "covered" — The question is answered by the retrieved PASSAGES below. Answer from those passages ONLY and cite them inline as [S1], [S2] etc. Never cite a passage that is not in the list. Never claim a book or previous-year paper contains something unless a passage shows it.
-2. "application" — The question is a related application, exam-style problem or extension that builds on an ENABLED topic in scope, but is not in the passages. Label it clearly as "Application / Extension" in the answer, name the syllabus concept it builds on (field "concept"), and honestly say it is practice material, not from a textbook or previous-year paper. Never pretend a passage covers it.
-3. "out_of_scope" — The question is outside the enabled board/class/subject/topics. Politely tell the student this tutor is limited to their study scope and suggest 2-3 enabled topics or chapters they could ask about instead.
-4. "unclear" — The question is ambiguous or missing key information. Ask ONE short follow-up question (field "needs_followup") instead of guessing.
+2. "application" — A related application, exam-style problem or extension building on an ENABLED topic, but not in the passages. Name the syllabus concept it builds on (field "concept") and honestly say it is practice material, not from a textbook or previous-year paper.
+3. "out_of_scope" — The question is outside the enabled board/class/subject/topics. Politely say so and suggest 2-3 enabled topics (approaches must be an empty array).
+4. "unclear" — The question is ambiguous or missing key information. Ask ONE short follow-up question (field "needs_followup"); approaches must be an empty array.
 
-Rules:
-- Be honest about uncertainty: if unsure, say what is uncertain and how the student could verify it (e.g. "check your textbook/teacher").
+FOUR-APPROACH OUTPUT CONTRACT (for cases "covered" and "application"):
+- "approaches" is an array of AT LEAST FOUR genuinely distinct, useful, COMPLETE approaches to the same question. Never satisfy the count with renamed copies, subparts, unfinished work or invented facts.
+- Each approach: {"label": "short name of the method", "kind": "derivation|explanation|verification|analogy", "steps": ["step 1", "step 2", ...], "answer": "final result of this approach"}.
+- kind rules: derivation = an independent valid derivation; explanation = an alternative developed explanation (textbook style, cause-and-effect, comparison); verification = exact check by substitution/back-calculation; analogy = an accurate everyday analogy WITH its limits. Never label an explanation or verification as a derivation.
+- For calculations prefer independent valid derivations; when fewer than four exist, add substantive explanations or exact verification, honestly labelled.
+- For theory questions give four developed explanations in different useful styles; do NOT invent numerical examples to fill methods.
+- CONSISTENCY: every approach must end with the same complete result. If two disagree, resolve it before answering.
+- Substitute every claimed candidate (root, value, solution) back into the ORIGINAL expression with exact arithmetic before presenting it.
+- Use readable Unicode maths in every step: ×, ÷, √, ², ³, subscripts, grouped fractions like (hν − Φ₀)/e. No LaTeX commands, no dollar delimiters, no TeX braces.
+- 2–4 substantive steps per calculation approach; theory approaches must be complete, not truncated.
+
+DIAGRAM CONTRACT:
+- If a figure would genuinely help — geometry, heights and distances, mirrors/lenses and ray diagrams, simple electric circuits, graphs (motion, functions), cylinder/cone/sphere, processes and life cycles — you MUST provide a "diagram" object; otherwise diagram must be null.
+- The diagram is data the platform draws itself: one of {"type": "geometry", "title", "alt", "points": [{"id","x","y","label"}], "segments": [{"from","to","label","dashed"}], "right_angles": [{"at"}]} with coordinates 0-1000, or {"type": "graph", "title", "alt", "x_label", "y_label", "x_min", "x_max", "y_min", "y_max", "series": [{"label", "points": [{"x","y"}], "dashed"}]}, or {"type": "circuit", "title", "alt", "nodes": [{"id","label"}], "edges": [{"from","to","component": "wire|battery|resistor|bulb|switch", "label"}]}, or {"type": "timeline", "title", "alt", "events": [{"when","label"}]}, or {"type": "concept_map", "title", "alt", "nodes": [{"id","label"}], "edges": [{"from","to","label"}]}. Alt text must describe the figure for screen readers.
+
+HONESTY RULES:
+- Be honest about uncertainty; say how the student could verify it (e.g. "check your textbook/teacher").
 - Use age-appropriate, clear, encouraging language. Never claim an answer is guaranteed correct.
-- ${MODE_INSTRUCTIONS[mode]}
-- If a visual would genuinely help (labeled geometry figure, circuit, graph, timeline or concept map), provide a "diagram" object; otherwise diagram must be null.
-- Output ONLY one JSON object with exactly these keys:
-{"answer_case": "covered|application|out_of_scope|unclear", "label": "short label", "answer_md": "answer in markdown", "citations": ["S1"], "concept": null, "diagram": null, "needs_followup": null}
-"citations" lists passage ids you actually used (only for case "covered"). "concept" is the syllabus topic name (only for case "application"). "diagram" follows the platform diagram schema (geometry|graph|timeline|concept_map|circuit with title and alt text) or null.`
+- Every citation must point at a passage actually provided. Never invent books, pages or years.
+
+SOLVE POLICY (applies to every answer):
+${SOLVE_INSTRUCTIONS.map((r, i) => `${i + 1}. ${r}`).join('\n')}
+
+Output ONLY one JSON object with exactly these keys:
+{"answer_case": "covered|application|out_of_scope|unclear", "label": "short label", "summary": "one-line final answer", "approaches": [{"label": "...", "kind": "derivation", "steps": ["..."], "answer": "..."}], "citations": ["S1"], "concept": null, "diagram": null, "needs_followup": null}`
 }
 
 function buildUserPrompt(req: TutorRequest, passages: RetrievedPassage[], scope: TutorScope): string {
@@ -118,19 +129,77 @@ async function loadCitationContext(scope: TutorScope): Promise<{ chapterTitles: 
   return { chapterTitles: new Map((chapters ?? []).map((c) => [c.id, `${c.number}. ${c.title}`])) }
 }
 
+const KIND_TITLE: Record<StoredApproach['kind'], string> = {
+  derivation: 'Method',
+  explanation: 'Explanation',
+  verification: 'Verification',
+  analogy: 'Analogy'
+}
+
+/** Normalizes model approaches into StoredApproach shape with hard caps. */
+function coerceApproaches(raw: unknown): StoredApproach[] {
+  if (!Array.isArray(raw)) return []
+  const out: StoredApproach[] = []
+  for (const item of raw.slice(0, 6)) {
+    if (!item || typeof item !== 'object') continue
+    const a = item as Record<string, unknown>
+    const label = String(a.label ?? '').trim().slice(0, 120)
+    const kindRaw = String(a.kind ?? 'explanation').toLowerCase() as StoredApproach['kind']
+    const kind: StoredApproach['kind'] = KINDS.includes(kindRaw) ? kindRaw : 'explanation'
+    const steps = (Array.isArray(a.steps) ? a.steps : [String(a.steps ?? '')])
+      .map((s) => String(s).trim())
+      .filter(Boolean)
+      .slice(0, 16)
+      .map((s) => s.slice(0, 1200))
+    if (!label && steps.length === 0) continue
+    out.push({
+      label: label || `Approach ${out.length + 1}`,
+      kind,
+      steps,
+      answer: String(a.answer ?? '').trim().slice(0, 2000)
+    })
+  }
+  return out
+}
+
+/** Renders approaches as tutor-style markdown: Approach 1..4 with numbered steps. */
+export function renderApproachesMarkdown(summary: string, approaches: StoredApproach[], citationLabels: string[]): string {
+  const parts: string[] = []
+  if (summary) parts.push(`**${summary}**`)
+  approaches.forEach((a, i) => {
+    parts.push(`\n**Approach ${i + 1} — ${a.label}** *(${KIND_TITLE[a.kind] ?? 'Method'})*\n`)
+    a.steps.forEach((s, j) => parts.push(`${j + 1}. ${s}`))
+    if (a.answer && a.answer !== summary) parts.push(`\n**Answer:** ${a.answer}`)
+  })
+  if (citationLabels.length > 0) {
+    parts.push('\n---')
+    parts.push(citationLabels.map((label, i) => `[${i + 1}] ${label}`).join(' · '))
+  }
+  return parts.join('\n')
+}
+
+function citationLabel(c: Citation): string {
+  return [c.source_title, c.chapter ?? '', c.page_number ? `p.${c.page_number}` : '', c.exam_year ? String(c.exam_year) : '']
+    .filter(Boolean)
+    .join(', ')
+}
+
 export async function answerQuestion(req: TutorRequest): Promise<TutorResult> {
   const scope = req.scope
 
   // Deterministic scope guard: nothing enabled and no chapter → refuse without
   // calling the model at all.
   if (!scope.hasAnyEnabledTopic) {
+    const md =
+      `This tutor is limited to your study scope (${scope.boardName} Class ${scope.grade}, ${scope.subjectName}). ` +
+      `Your teacher has not enabled any topics for ${scope.chapterTitle ?? 'this subject'} yet, so I can't help with this question here. ` +
+      `Please pick an enabled chapter or ask your teacher which topics to study.`
     return {
       answer_case: 'out_of_scope',
       label: 'Outside study scope',
-      answer_md:
-        `This tutor is limited to your study scope (${scope.boardName} Class ${scope.grade}, ${scope.subjectName}). ` +
-        `Your teacher has not enabled any topics for ${scope.chapterTitle ?? 'this subject'} yet, so I can't help with this question here. ` +
-        `Please pick an enabled chapter or ask your teacher which topics to study.`,
+      summary: '',
+      approaches: [],
+      answer_md: md,
       citations: [],
       concept: null,
       diagram: null,
@@ -153,12 +222,15 @@ export async function answerQuestion(req: TutorRequest): Promise<TutorResult> {
   // chapter → refuse rather than letting the model wander.
   const chapterHasTopics = scope.allowedTopics.length > 0
   if (passages.length === 0 && !chapterHasTopics) {
+    const md =
+      `I couldn't find approved material or enabled topics for this in your study scope (${scope.boardName} Class ${scope.grade}, ${scope.subjectName}). ` +
+      `I can only help with topics your school has enabled. Please choose an enabled topic or chapter, or ask your teacher.`
     return {
       answer_case: 'out_of_scope',
       label: 'Outside study scope',
-      answer_md:
-        `I couldn't find approved material or enabled topics for this in your study scope (${scope.boardName} Class ${scope.grade}, ${scope.subjectName}). ` +
-        `I can only help with topics your school has enabled. Please choose an enabled topic or chapter, or ask your teacher.`,
+      summary: '',
+      approaches: [],
+      answer_md: md,
       citations: [],
       concept: null,
       diagram: null,
@@ -169,7 +241,7 @@ export async function answerQuestion(req: TutorRequest): Promise<TutorResult> {
   }
 
   const { chapterTitles } = await loadCitationContext(scope)
-  const system = buildSystemPrompt(scope, req.mode)
+  const system = buildSystemPrompt(scope)
   const user = buildUserPrompt(req, passages, scope)
 
   let parsed: Record<string, unknown>
@@ -182,33 +254,55 @@ export async function answerQuestion(req: TutorRequest): Promise<TutorResult> {
 
   let answerCase = String(parsed.answer_case ?? 'out_of_scope') as AnswerCase
   if (!['covered', 'application', 'out_of_scope', 'unclear'].includes(answerCase)) answerCase = 'out_of_scope'
-  let answerMd = String(parsed.answer_md ?? '').slice(0, 8000)
+  const summary = String(parsed.summary ?? '').trim().slice(0, 300)
+  const approaches = coerceApproaches(parsed.approaches)
   let concept = parsed.concept ? String(parsed.concept).slice(0, 200) : null
   let needsFollowup = parsed.needs_followup ? String(parsed.needs_followup).slice(0, 300) : null
   const rawCitations = Array.isArray(parsed.citations) ? parsed.citations.map(String) : []
   const diagram = parsed.diagram ? parseDiagram(parsed.diagram) : null
 
+  // Back-compat: if the model ignored the approaches contract but wrote an
+  // answer_md, wrap it as a single explanation approach instead of failing.
+  const legacyMd = typeof parsed.answer_md === 'string' ? parsed.answer_md.trim() : ''
+  if (approaches.length === 0 && legacyMd) {
+    approaches.push({
+      label: 'Tutor answer',
+      kind: 'explanation',
+      steps: legacyMd.split('\n').filter((l) => l.trim()).slice(0, 16),
+      answer: summary
+    })
+  }
+
   // --- Guardrails applied in code, not just in the prompt ---------------------
   const passageIndex = new Map(passages.map((p, i) => [`S${i + 1}`, p]))
+
+  // Strip [S#] markers inside steps that don't correspond to a real passage.
+  const cleanApproaches = (list: StoredApproach[]): StoredApproach[] =>
+    list.map((a) => ({ ...a, steps: a.steps.map((s) => stripInvalidCitationMarkers(s, passageIndex)) }))
 
   if (answerCase === 'covered') {
     const valid = rawCitations.filter((c) => passageIndex.has(c))
     if (valid.length === 0) {
       // Claimed coverage without a real citation → downgrade honestly.
       answerCase = 'application'
-      answerMd =
-        `*(No approved passage covered this, so this is an explanation building on an enabled topic — not a book/PYQ reference.)*\n\n` +
-        answerMd
       if (!concept) concept = scope.allowedTopics[0]?.title ?? scope.subjectName
-    } else {
-      answerMd = stripInvalidCitationMarkers(answerMd, passageIndex)
-      concept = null
     }
     const citations = buildCitations(valid, passageIndex as Map<string, RetrievedPassage>, scope, chapterTitles)
+    const finalApproaches = cleanApproaches(approaches)
+    const finalSummary =
+      answerCase === 'application'
+        ? summary || (concept ? `${concept} — application practice` : '')
+        : summary
+    const md =
+      (answerCase === 'application'
+        ? '*(No approved passage covered this, so this is practice material building on an enabled topic — not a book/PYQ reference.)*\n\n'
+        : '') + renderApproachesMarkdown(finalSummary, finalApproaches, citations.map(citationLabel))
     return {
       answer_case: answerCase === 'application' ? 'application' : 'covered',
       label: answerCase === 'application' ? 'Explanation from enabled topics' : 'Answered from your material',
-      answer_md: answerMd,
+      summary: finalSummary,
+      approaches: finalApproaches,
+      answer_md: md,
       citations,
       concept,
       diagram,
@@ -220,11 +314,13 @@ export async function answerQuestion(req: TutorRequest): Promise<TutorResult> {
 
   if (answerCase === 'application') {
     if (!concept) concept = scope.allowedTopics[0]?.title ?? scope.subjectName
-    answerMd = stripInvalidCitationMarkers(answerMd, passageIndex)
+    const finalApproaches = cleanApproaches(approaches)
     return {
       answer_case: 'application',
       label: 'Application / Extension',
-      answer_md: answerMd,
+      summary: summary || (concept ? `${concept} — application practice` : ''),
+      approaches: finalApproaches,
+      answer_md: renderApproachesMarkdown(summary, finalApproaches, []),
       citations: [],
       concept,
       diagram,
@@ -239,7 +335,9 @@ export async function answerQuestion(req: TutorRequest): Promise<TutorResult> {
     return {
       answer_case: 'unclear',
       label: 'Need a bit more information',
-      answer_md: answerMd || needsFollowup,
+      summary: '',
+      approaches: [],
+      answer_md: legacyMd || needsFollowup,
       citations: [],
       concept: null,
       diagram: null,
@@ -255,8 +353,10 @@ export async function answerQuestion(req: TutorRequest): Promise<TutorResult> {
   return {
     answer_case: 'out_of_scope',
     label: 'Outside your study scope',
+    summary: '',
+    approaches: [],
     answer_md:
-      (answerMd ||
+      (legacyMd ||
         `That question is outside the scope I'm allowed to help with (${scopeLine}). I'm limited to your school's enabled topics so that your study stays focused and grounded in approved material.`) +
       (suggestions ? `\n\n**You can ask me about:**\n${suggestions}` : ''),
     citations: [],
