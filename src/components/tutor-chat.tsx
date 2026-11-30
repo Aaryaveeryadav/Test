@@ -305,6 +305,79 @@ const CASE_BADGE: Record<string, { tone: string; text: string }> = {
   unclear: { tone: 'sky', text: 'Needs more information' }
 }
 
+/**
+ * Answers follow the four-approach format:
+ *   [summary]
+ *   **Approach N — Label** *(Kind)*
+ *   1. step...
+ *   **Answer:** ...
+ *   --- citations
+ * Parse it so each approach renders as its own collapsible section; fall back
+ * to plain markdown for anything else (old messages, out-of-scope replies).
+ */
+function parseApproachSections(content: string): { head: string; approaches: { label: string; kind: string; body: string }[]; tail: string } | null {
+  const lines = content.split('\n')
+  const headingRe = /^\*\*Approach (\d+) — (.+?)\*\* \*\((.+?)\)\*\s*$/
+  const starts: number[] = []
+  lines.forEach((l, i) => {
+    if (headingRe.test(l.trim())) starts.push(i)
+  })
+  if (starts.length === 0) return null
+
+  const ends: number[] = starts.map((start, j) => {
+    for (let k = start + 1; k < lines.length; k++) {
+      const t = lines[k].trim()
+      if (t === '---' || (k !== start && headingRe.test(t))) return k
+    }
+    return lines.length
+  })
+
+  const approaches = starts.map((start, j) => {
+    const m = lines[start].trim().match(headingRe)!
+    return { label: m[2], kind: m[3], body: lines.slice(start + 1, ends[j]).join('\n').trim() }
+  })
+  const tail = lines.slice(ends[ends.length - 1]).join('\n').trim()
+  const head = lines.slice(0, starts[0]).join('\n').trim()
+  return { head, approaches, tail }
+}
+
+function ApproachSections({ content, structuredCitations }: { content: string; structuredCitations: number }) {
+  const parsed = parseApproachSections(content)
+  if (!parsed) return <Markdown>{content}</Markdown>
+  let tail = parsed.tail
+  if (tail) {
+    // drop the horizontal rule + inline citation lines when the structured
+    // References block already shows them (avoid duplication)
+    let lines = tail.split('\n')
+    if (structuredCitations > 0) {
+      lines = lines.filter((l) => !/^\[\d+\]\s/.test(l.trim()) && l.trim() !== '---')
+    } else if (lines[0]?.trim() === '---') {
+      lines = lines.slice(1)
+    }
+    tail = lines.join('\n').trim()
+  }
+  return (
+    <div className="space-y-2">
+      {parsed.head ? <Markdown>{parsed.head}</Markdown> : null}
+      {parsed.approaches.map((a, i) => (
+        <details key={i} open={i === 0} className="rounded-xl border border-slate-200 bg-white">
+          <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 px-3 py-2 [&::-webkit-details-marker]:hidden">
+            <span className="rounded-full bg-rose-600 px-2 py-0.5 text-xs font-bold text-white">
+              Approach {i + 1}
+            </span>
+            <span className="text-sm font-bold text-stone-800">{a.label}</span>
+            <span className="ml-auto text-xs font-semibold text-stone-500">{a.kind}</span>
+          </summary>
+          <div className="border-t border-slate-100 px-3 py-2 text-sm text-stone-700">
+            <Markdown>{a.body}</Markdown>
+          </div>
+        </details>
+      ))}
+      {tail ? <Markdown>{tail}</Markdown> : null}
+    </div>
+  )
+}
+
 function AssistantMessage({ message }: { message: ChatMessageRow }) {
   const diagram = message.diagram ? parseDiagram(message.diagram) : null
   const badge = CASE_BADGE[message.answer_case ?? ''] ?? null
@@ -319,7 +392,7 @@ function AssistantMessage({ message }: { message: ChatMessageRow }) {
         {message.mode ? <Badge tone="slate">{message.mode}</Badge> : null}
       </div>
       {diagram ? <Diagram data={diagram} /> : null}
-      <Markdown>{message.content}</Markdown>
+      <ApproachSections content={message.content} structuredCitations={message.citations?.length ?? 0} />
       {message.concept ? (
         <p className="mt-2 text-xs text-rose-700">
           <Lightbulb className="mr-1 inline h-3 w-3" />
