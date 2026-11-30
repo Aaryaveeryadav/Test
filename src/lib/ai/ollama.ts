@@ -90,7 +90,7 @@ export async function embedTexts(texts: string[]): Promise<number[][]> {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ model: EMBED_MODEL, input: texts }),
-      signal: AbortSignal.timeout(60_000)
+      signal: AbortSignal.timeout(20_000)
     })
     if (!res.ok) throw new OllamaError(`Embedding failed (HTTP ${res.status}).`, 'error')
     const json = (await res.json()) as { embeddings?: number[][] }
