@@ -12,6 +12,19 @@ const CHAT_MODEL = process.env.OLLAMA_CHAT_MODEL || 'llama3.1:8b'
 const EMBED_MODEL = process.env.OLLAMA_EMBED_MODEL || 'nomic-embed-text'
 const MAX_CONCURRENT = Number(process.env.AI_MAX_CONCURRENT || 2)
 
+/**
+ * Headers for every Ollama call. `ngrok-skip-browser-warning` is ignored by
+ * Ollama/cloudflared but tells ngrok's free tier not to serve its interstitial
+ * page to server-to-server requests — required when the model is reached
+ * through an ngrok tunnel.
+ */
+function ollamaHeaders(): Record<string, string> {
+  return {
+    'content-type': 'application/json',
+    'ngrok-skip-browser-warning': 'sahayak-tutor'
+  }
+}
+
 export type OllamaStatus = 'offline' | 'overloaded' | 'timeout' | 'error'
 
 export class OllamaError extends Error {
@@ -69,7 +82,7 @@ function releaseSlot() {
 
 export async function ollamaHealth(timeoutMs = 2500): Promise<{ ok: boolean; models: string[] }> {
   try {
-    const res = await fetch(`${BASE_URL}/api/tags`, { signal: AbortSignal.timeout(timeoutMs) })
+    const res = await fetch(`${BASE_URL}/api/tags`, { headers: ollamaHeaders(), signal: AbortSignal.timeout(timeoutMs) })
     if (!res.ok) return { ok: false, models: [] }
     const json = (await res.json()) as { models?: { name?: string }[] }
     return { ok: true, models: (json.models ?? []).map((m) => m?.name ?? '').filter(Boolean) }
@@ -88,7 +101,7 @@ export async function embedTexts(texts: string[]): Promise<number[][]> {
   try {
     const res = await fetch(`${BASE_URL}/api/embed`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: ollamaHeaders(),
       body: JSON.stringify({ model: EMBED_MODEL, input: texts }),
       signal: AbortSignal.timeout(20_000)
     })
@@ -141,7 +154,7 @@ export async function chatJson(
   try {
     const res = await fetch(`${BASE_URL}/api/chat`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: ollamaHeaders(),
       body: JSON.stringify({
         model: CHAT_MODEL,
         messages: [
