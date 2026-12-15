@@ -6,9 +6,10 @@ import { useEffect, useRef, useState } from 'react'
  * Floating voice/text help companion (ElevenLabs Conversational AI widget).
  *
  * Uses the widget's NATIVE launcher: its own bubble opens the agent in one
- * click and its own close button dismisses it — no wrapper panel that can
- * open to blank content. Renders nothing until NEXT_PUBLIC_ELEVENLABS_AGENT_ID
- * is configured.
+ * click and its own close button dismisses it. Mounts ONLY after the script
+ * has actually defined the <elevenlabs-convai> custom element (a plain
+ * onload race otherwise leaves an invisible element), with one delayed retry
+ * in case the definition lands late.
  *
  * Scope guard: this is a standalone help buddy for navigation/how-to style
  * questions. It is NOT part of the tutor answer pipeline — /api/tutor answers
@@ -16,41 +17,50 @@ import { useEffect, useRef, useState } from 'react'
  */
 export function HelpAgent() {
   const agentId = process.env.NEXT_PUBLIC_ELEVENLABS_AGENT_ID
-  const [scriptReady, setScriptReady] = useState(false)
   const hostRef = useRef<HTMLDivElement>(null)
-  const insertedRef = useRef(false)
+  const mountedRef = useRef(false)
+  const [, setTick] = useState(0)
 
-  // Load the widget script once per page; flip scriptReady when defined.
   useEffect(() => {
     if (!agentId) return
-    const existing = document.getElementById('elevenlabs-convai-script') as HTMLScriptElement | null
-    if (existing) {
-      if (existing.dataset.loaded === '1') setScriptReady(true)
-      else existing.addEventListener('load', () => setScriptReady(true), { once: true })
-      return
-    }
-    const script = document.createElement('script')
-    script.id = 'elevenlabs-convai-script'
-    script.src = 'https://unpkg.com/@elevenlabs/convai-widget-embed'
-    script.async = true
-    script.type = 'text/javascript'
-    script.onload = () => {
-      script.dataset.loaded = '1'
-      setScriptReady(true)
-    }
-    script.onerror = () => console.error('help-agent: ElevenLabs widget script failed to load')
-    document.body.appendChild(script)
-  }, [agentId])
+    let cancelled = false
 
-  // Mount the widget only after the custom element is defined, so the agent
-  // bubble actually appears instead of an empty slot.
-  useEffect(() => {
-    if (!scriptReady || insertedRef.current || !hostRef.current || !agentId) return
-    const widget = document.createElement('elevenlabs-convai')
-    widget.setAttribute('agent-id', agentId)
-    hostRef.current.appendChild(widget)
-    insertedRef.current = true
-  }, [scriptReady, agentId])
+    const mount = async () => {
+      try {
+        await customElements.whenDefined('elevenlabs-convai')
+      } catch {
+        return
+      }
+      if (cancelled || !hostRef.current || mountedRef.current) return
+      const widget = document.createElement('elevenlabs-convai')
+      widget.setAttribute('agent-id', agentId)
+      hostRef.current.appendChild(widget)
+      mountedRef.current = true
+      setTick((t) => t + 1)
+    }
+
+    const ensureScript = () => {
+      const existing = document.getElementById('elevenlabs-convai-script') as HTMLScriptElement | null
+      if (existing) return
+      const script = document.createElement('script')
+      script.id = 'elevenlabs-convai-script'
+      script.src = 'https://unpkg.com/@elevenlabs/convai-widget-embed'
+      script.async = true
+      script.type = 'text/javascript'
+      script.onerror = () => console.error('help-agent: ElevenLabs widget script failed to load')
+      document.body.appendChild(script)
+    }
+
+    ensureScript()
+    void mount()
+
+    // One retry in case the custom element was still being defined.
+    const retry = setTimeout(() => void mount(), 3000)
+    return () => {
+      cancelled = true
+      clearTimeout(retry)
+    }
+  }, [agentId])
 
   if (!agentId) return null
 
