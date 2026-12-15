@@ -8,6 +8,7 @@ import { getStudentContext } from '@/lib/data'
 import { signOutAction } from '@/actions/auth-actions'
 import { ROLE_LABEL } from '@/lib/types'
 import { LANG_COOKIE, resolveLang } from '@/lib/i18n'
+import { HelpAgent } from '@/components/help-agent'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const profile = await requireProfile()
@@ -67,6 +68,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </Suspense>
         <div className="mx-auto max-w-6xl p-4 sm:p-6">{children}</div>
       </main>
+      {profile.role === 'student' ? <HelpAgent /> : null}
     </div>
   )
 }
