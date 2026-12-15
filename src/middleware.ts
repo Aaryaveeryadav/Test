@@ -1,12 +1,23 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
-const PUBLIC_PATHS = ['/', '/login', '/signup', '/suspended', '/privacy', '/api/school-classes']
+const PUBLIC_PATHS = ['/', '/login', '/signup', '/suspended', '/privacy', '/api/school-classes', '/api/keepalive']
 const ROLE_AREA: Record<string, string> = {
   master_admin: '/master',
   school_admin: '/admin',
   teacher: '/teacher',
   student: '/student'
+}
+
+/**
+ * Bound a middleware auth/DB round trip so a slow or paused Supabase degrades
+ * gracefully instead of hanging the middleware (which 504s the whole site).
+ */
+function withTimeout<T>(promise: PromiseLike<T>, timeoutMs = 4000): Promise<T | null> {
+  return Promise.race([
+    Promise.resolve(promise),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs))
+  ])
 }
 
 export async function middleware(request: NextRequest) {
@@ -47,12 +58,23 @@ export async function middleware(request: NextRequest) {
   })
 
   // NOTE: getUser() (not getSession()) — validates the JWT with the server.
-  const { data: userData, error: userError } = await supabase.auth.getUser()
-  const user = userData?.user ?? null
+  const auth = await withTimeout(supabase.auth.getUser())
 
-  // Degraded mode: the auth server is unreachable but a session cookie exists.
-  // Let the request through — server pages do their own authorization and will
+  // Auth check timed out (Supabase slow or paused). With a session cookie let
+  // the request through — server pages do their own authorization and will
   // surface a clear error instead of trapping the user in a redirect loop.
+  // Without a cookie the user cannot be signed in anyway; send them to login.
+  if (!auth) {
+    if (hasSessionCookie) return response
+    const url = request.nextUrl.clone()
+    url.pathname = '/login'
+    url.searchParams.set('next', pathname)
+    return NextResponse.redirect(url)
+  }
+
+  const user = auth.data?.user ?? null
+  const { error: userError } = auth
+
   if (userError) return response
 
   if (!user) {
@@ -64,13 +86,18 @@ export async function middleware(request: NextRequest) {
   }
 
   // Role, account status and school status always come from trusted server records.
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role, status, school_id, schools(status)')
-    .eq('id', user.id)
-    .maybeSingle()
+  const profileRes = await withTimeout(
+    supabase
+      .from('profiles')
+      .select('role, status, school_id, schools(status)')
+      .eq('id', user.id)
+      .maybeSingle()
+  )
 
-  if (profileError) return response // degraded mode — page-level checks apply
+  // Profile lookup timed out — degraded mode, page-level checks apply.
+  if (!profileRes || profileRes.error) return response
+
+  const { data: profile } = profileRes
 
   if (!profile) {
     // Auth user without an approved profile — reject and sign out.
