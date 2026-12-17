@@ -60,7 +60,7 @@ export function AppNav({
               </p>
               <div className="space-y-1">
                 {group.items.map((item) => (
-                  <Link key={item.href} href={item.href} className={linkCls(item.href, item.match)}>
+                  <Link key={item.href} href={item.href} className={linkCls(item.href, item.match)} title={navLabel(lang, item.href, item.label)}>
                     <item.icon className="h-4 w-4 shrink-0" />
                     <span className="min-w-0 flex-1 truncate">{navLabel(lang, item.href, item.label)}</span>
                     {item.badge === 'subjects' && subjectCount ? (
@@ -109,6 +109,7 @@ export function AppNav({
               <Link
                 key={l.href}
                 href={l.href}
+                title={l.label}
                 className={cn(
                   'flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold',
                   active ? 'bg-white text-stone-900 shadow-card ring-1 ring-rose-300' : 'text-stone-500'

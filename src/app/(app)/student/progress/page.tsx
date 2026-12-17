@@ -361,6 +361,28 @@ export default async function ProgressPage() {
         </p>
       </Card>
 
+      <Card className="mt-6">
+        <CardTitle>How progress works (three different things)</CardTitle>
+        <ul className="space-y-2 text-sm text-slate-600">
+          <li>
+            <strong>Practice attempts</strong> — every question you answer in level checks, pop quizzes, chapter tests
+            and assignments. More attempts simply mean more signal; quantity alone never lowers anything.
+          </li>
+          <li>
+            <strong>Accuracy</strong> — of all recorded attempts, the share that was correct (recent attempts count a
+            bit more). A strong accuracy means your answers are right <em>right now</em>.
+          </li>
+          <li>
+            <strong>Topic mastery</strong> — earned, not scored: you master a topic by passing the level check at{' '}
+            <em>easy, then medium, then hard</em>, each at {settings.mastery_threshold}% or above. That is why a strong
+            practice score can sit alongside “still learning” — you have not climbed all three rungs yet.
+          </li>
+        </ul>
+        <p className="mt-2 text-xs text-slate-400">
+          Both your view and your teacher&apos;s view read the exact same recorded data — nothing is estimated separately.
+        </p>
+      </Card>
+
       <div className="mt-4">
         <DisclaimerNote>
           Topic mastery is an estimate from your recorded attempts (recent results count more). It is a study guide, not

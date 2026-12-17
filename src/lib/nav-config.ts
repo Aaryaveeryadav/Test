@@ -48,6 +48,7 @@ export const NAV_GROUPS: Record<Role, NavGroup[]> = {
         { href: '/student/tutor', label: 'Ask a question', icon: MessageCircleQuestion },
         { href: '/student/practice', label: 'Practice', icon: ListChecks },
         { href: '/student/assignments', label: 'Assignments', icon: ClipboardCheck },
+        { href: '/student/mistakes', label: 'Mistake notebook', icon: FileText },
         { href: '/student/progress', label: 'My progress', icon: TrendingUp }
       ]
     },

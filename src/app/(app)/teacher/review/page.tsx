@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { requireRole } from '@/lib/auth'
 import { getTeacherAssignments } from '@/lib/data'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -83,7 +84,47 @@ function ReviewBadge({ review }: { review: { verdict: string; label: string | nu
   return <Badge tone={tone}>{text}</Badge>
 }
 
-export default async function ReviewPage() {
+const STATUS_META: Record<string, { label: string; tone: 'slate' | 'amber' | 'green' | 'rose' | 'indigo' }> = {
+  draft: { label: 'Draft (prepared answer)', tone: 'slate' },
+  awaiting: { label: 'Awaiting review', tone: 'amber' },
+  approved: { label: 'Approved', tone: 'green' },
+  corrected: { label: 'Corrected', tone: 'amber' },
+  rejected: { label: 'Rejected', tone: 'rose' }
+}
+
+function statusOf(hasReview: boolean, verdict: string | null | undefined, prepared: boolean, verifiedDraft: boolean): string {
+  if (hasReview && verdict) return verdict
+  if (prepared && !verifiedDraft) return 'draft'
+  return 'awaiting'
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const meta = STATUS_META[status] ?? STATUS_META.awaiting
+  return <Badge tone={meta.tone}>{meta.label}</Badge>
+}
+
+const FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'awaiting', label: 'Awaiting review' },
+  { key: 'approved', label: 'Approved' },
+  { key: 'corrected', label: 'Corrected' },
+  { key: 'rejected', label: 'Rejected' },
+  { key: 'draft', label: 'Drafts' }
+] as const
+
+const LABEL_FILTERS = [
+  { key: '', label: 'Any method type' },
+  { key: 'board_aligned', label: 'Board-aligned' },
+  { key: 'competitive', label: 'Competitive-exam' },
+  { key: 'supplementary', label: 'Supplementary' }
+] as const
+
+export default async function ReviewPage({
+  searchParams
+}: {
+  searchParams: Promise<{ status?: string; subject?: string; class?: string; label?: string }>
+}) {
+  const params = await searchParams
   const profile = await requireRole('teacher')
   const assignments = await getTeacherAssignments(profile)
 
@@ -131,11 +172,11 @@ export default async function ReviewPage() {
     const chat = m.chats as unknown as { school_class_id: string; subject_id: string } | null
     return chat && pairs.has(`${chat.school_class_id}:${chat.subject_id}`)
   })
-  const myRecent = (recent ?? []).filter((m) => {
+  const myRecentAll = (recent ?? []).filter((m) => {
     const chat = m.chats as unknown as { school_class_id: string; subject_id: string; title: string; profiles: { full_name: string } | null } | null
     return chat && pairs.has(`${chat.school_class_id}:${chat.subject_id}`)
   })
-  const messageIds = myRecent.map((m) => m.id)
+  const messageIds = myRecentAll.map((m) => m.id)
   const [{ data: messageReviews }, { data: keyReviews }] = await Promise.all([
     messageIds.length
       ? admin.from('teacher_reviews').select('message_id, verdict, label, correction').in('message_id', messageIds).order('created_at', { ascending: false })
@@ -156,12 +197,113 @@ export default async function ReviewPage() {
   }
   const subjectName = (id: string) => assignments.find((a) => a.subjectId === id)?.subjectName ?? 'subject'
 
+  // ---- Filters (status / subject / class / method type) via query params ----
+  const statusFilter = STATUS_META[params.status ?? ''] ? params.status! : 'all'
+  const subjectFilter = assignments.some((a) => a.subjectId === params.subject) ? params.subject! : null
+  const classFilter = assignments.some((a) => a.id === params.class) ? params.class! : null
+  const labelFilter = LABEL_FILTERS.some((l) => l.key && l.key === params.label) ? params.label! : null
+
+  const matches = (st: string, label: string | null, subjectId: string | null, classIdOf?: string | null) =>
+    (statusFilter === 'all' || statusFilter === st) &&
+    (!labelFilter || label === labelFilter) &&
+    (!subjectFilter || subjectId === subjectFilter) &&
+    (!classFilter || (classIdOf ? classIdOf === classFilter : true))
+
+  const myRecent = myRecentAll.filter((m) => {
+    const chat = m.chats as unknown as { school_class_id: string; subject_id: string } | null
+    if (!chat) return false
+    const review = reviewByMessage.get(m.id)
+    const st = statusOf(Boolean(review), review?.verdict, false, false)
+    return matches(st, review?.label ?? null, chat.subject_id, chat.school_class_id)
+  })
+  const storeFiltered = (storeRows ?? []).filter((s) => {
+    const review = reviewByKey.get(s.question_key)
+    const st = statusOf(Boolean(review), review?.verdict, true, s.status === 'verified')
+    return matches(st, review?.label ?? null, s.subject_id)
+  })
+
+
   return (
     <>
       <PageHeader
         title="Review"
         subtitle="Resolve student flags, verify AI answers and methods, and label the approved ones. Only answers you approve get shown to students as reviewed — nothing is ever labelled board-aligned without your sign-off."
       />
+
+      {/* ---- Filters ---- */}
+      <div className="mb-4 space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="Filter by review status">
+          <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-slate-400">Status</span>
+          {FILTERS.map((f) => {
+            const q = new URLSearchParams()
+            if (f.key !== 'all') q.set('status', f.key)
+            if (subjectFilter) q.set('subject', subjectFilter)
+            if (classFilter) q.set('class', classFilter)
+            if (labelFilter) q.set('label', labelFilter)
+            return (
+              <Link
+                key={f.key}
+                href={`/teacher/review${q.toString() ? `?${q.toString()}` : ''}`}
+                className={
+                  statusFilter === f.key || (statusFilter === 'all' && f.key === 'all')
+                    ? 'rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white'
+                    : 'rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200'
+                }
+              >
+                {f.label}
+              </Link>
+            )
+          })}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="Filter by class and subject">
+          <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-slate-400">Class</span>
+          <Link
+            href={`/teacher/review${params.status ? `?status=${params.status}` : ''}`}
+            className={!classFilter ? 'rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white' : 'rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600'}
+          >
+            All
+          </Link>
+          {assignments.map((a) => {
+            const q = new URLSearchParams()
+            if (statusFilter !== 'all') q.set('status', statusFilter)
+            q.set('class', a.id)
+            if (labelFilter) q.set('label', labelFilter)
+            return (
+              <Link
+                key={a.id}
+                href={`/teacher/review?${q.toString()}`}
+                className={classFilter === a.id ? 'rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white' : 'rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200'}
+              >
+                Cl {a.grade}{a.className ? ` ${a.className}` : ''} {a.section} · {a.subjectName}
+              </Link>
+            )
+          })}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="Filter by method type">
+          <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-slate-400">Method</span>
+          {LABEL_FILTERS.map((f) => {
+            const q = new URLSearchParams()
+            if (statusFilter !== 'all') q.set('status', statusFilter)
+            if (subjectFilter) q.set('subject', subjectFilter)
+            if (classFilter) q.set('class', classFilter)
+            if (f.key) q.set('label', f.key)
+            return (
+              <Link
+                key={f.key || 'any'}
+                href={`/teacher/review${q.toString() ? `?${q.toString()}` : ''}`}
+                className={(labelFilter ?? '') === f.key ? 'rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white' : 'rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200'}
+              >
+                {f.label}
+              </Link>
+            )
+          })}
+        </div>
+        <p className="text-xs text-slate-400">
+          States: <strong>Draft</strong> = prepared reusable answer not yet reviewed · <strong>Awaiting review</strong> = new AI answer
+          no teacher has signed off · <strong>Approved / Corrected / Rejected</strong> = reviewed by you. Method labels show only
+          after you approve them.
+        </p>
+      </div>
 
       {/* ---- Student-flagged answers ---- */}
       <Card>
@@ -234,13 +376,15 @@ export default async function ReviewPage() {
                 profiles: { full_name: string } | null
               } | null
               const review = reviewByMessage.get(m.id)
+              const st = statusOf(Boolean(review), review?.verdict, false, false)
               return (
                 <div key={m.id} className="rounded-xl border border-slate-200 p-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-sm font-bold text-stone-800">{chat?.profiles?.full_name ?? 'Student'}</p>
                     <span className="text-xs text-slate-500">· {truncate(chat?.title ?? '', 50)}</span>
                     <span className="text-xs text-slate-400">{formatDateTime(m.created_at)}</span>
-                    {review ? <ReviewBadge review={review} /> : <Badge tone="slate">Not reviewed</Badge>}
+                    <StatusBadge status={st} />
+                    {review ? <ReviewBadge review={review} /> : null}
                   </div>
                   <div className="mt-2 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
                     <p className="whitespace-pre-line">{truncate(m.content, 900)}</p>
@@ -260,20 +404,21 @@ export default async function ReviewPage() {
       {/* ---- Answer store (reusable answers) ---- */}
       {(storeRows ?? []).length > 0 ? (
         <Card className="mt-4">
-          <CardTitle right={<Badge tone="slate">{storeRows?.length}</Badge>}>Reusable answer store</CardTitle>
+          <CardTitle right={<Badge tone="slate">{storeFiltered.length} shown</Badge>}>Reusable prepared answers (answer store)</CardTitle>
           <p className="mb-3 text-xs text-slate-500">
-            Pre-built answers served instantly to students. Verified entries show a “verified” badge in the tutor —
-            review them like any AI answer.
+            Pre-built answers served instantly to students — different from the fresh AI answers above. Review them the
+            same way; only your approval puts a method label on them.
           </p>
           <div className="space-y-3">
-            {(storeRows ?? []).map((s) => {
+            {storeFiltered.map((s) => {
               const review = reviewByKey.get(s.question_key)
+              const st = statusOf(Boolean(review), review?.verdict, true, s.status === 'verified')
               return (
                 <div key={s.question_key} className="rounded-xl border border-slate-200 p-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-sm font-semibold text-stone-800">{truncate(s.question_text, 110)}</p>
                     <Badge tone="slate">{subjectName(s.subject_id)}</Badge>
-                    <Badge tone={s.status === 'verified' ? 'indigo' : 'slate'}>{s.status}</Badge>
+                    <StatusBadge status={st} />
                     {review ? <ReviewBadge review={review} /> : null}
                   </div>
                   <p className="mt-1 text-xs text-slate-500">{truncate(s.summary ?? '', 160)}</p>

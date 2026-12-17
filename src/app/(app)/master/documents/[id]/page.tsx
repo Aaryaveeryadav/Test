@@ -35,7 +35,32 @@ export default async function DocumentReviewPage({ params }: { params: Promise<{
         subtitle={`Review extracted pages before approving. Page numbers are preserved so tutor answers can cite them.`}
       >
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={doc.status === 'indexed' ? 'green' : doc.status === 'rejected' ? 'rose' : 'amber'}>{doc.status}</Badge>
+          {(() => {
+            const stageIdx = doc.status === 'indexed' ? 3 : doc.status === 'rejected' ? -1 : doc.status === 'extracted' ? 1 : 0
+            const stages = ['Uploaded', 'Extracted', 'Page review', 'Indexed']
+            if (doc.status === 'rejected') return <Badge tone="rose">Rejected — removed from the index</Badge>
+            return (
+              <ol className="flex flex-wrap items-center gap-1.5" aria-label="Document pipeline">
+                {stages.map((st, i) => (
+                  <li key={st} className="flex items-center gap-1.5">
+                    <span
+                      className={
+                        i < stageIdx
+                          ? 'rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-700'
+                          : i === stageIdx
+                            ? 'rounded-full bg-rose-600 px-2 py-0.5 text-xs font-bold text-white'
+                            : 'rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-400'
+                      }
+                    >
+                      {i < stageIdx ? '✓ ' : ''}
+                      {st}
+                    </span>
+                    {i < stages.length - 1 ? <span className="text-xs text-slate-300">→</span> : null}
+                  </li>
+                ))}
+              </ol>
+            )
+          })()}
           <Badge tone="slate">{doc.kind}</Badge>
           {doc.page_count ? <Badge tone="slate">{doc.page_count} pages</Badge> : null}
           {needsOcr > 0 ? <Badge tone="rose">{needsOcr} pages need OCR</Badge> : null}

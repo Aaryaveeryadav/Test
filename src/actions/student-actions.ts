@@ -212,3 +212,26 @@ export async function submitAssignment(_prev: ActionState, formData: FormData): 
       : `Submitted! Auto-scored: ${score}/${totalMarks}.`
   }
 }
+
+/** Student marks a mistake-notebook entry as learned (their own row only). */
+export async function resolveMistake(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const profile = await requireRole('student')
+  const id = str(formData, 'mistake_id')
+  const admin = createAdminClient()
+  const { data: row } = await admin
+    .from('mistake_notebook')
+    .select('id')
+    .eq('id', id)
+    .eq('student_id', profile.id)
+    .maybeSingle()
+  if (!row) return { error: 'Entry not found.' }
+  const { error } = await admin
+    .from('mistake_notebook')
+    .update({ resolved: true, resolved_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('student_id', profile.id)
+  if (error) return { error: 'Could not update the entry.' }
+  revalidatePath('/student/mistakes')
+  revalidatePath('/student')
+  return { success: 'Marked as learned — nice work. It stays in your notebook under "conquered".' }
+}

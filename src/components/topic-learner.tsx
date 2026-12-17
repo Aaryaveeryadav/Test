@@ -43,7 +43,8 @@ export function LearningSession({
   subject,
   initialProgress,
   threshold = 70,
-  testReady
+  testReady,
+  remainingTopics
 }: {
   mode: Mode
   topic?: { id: string; title: string; description: string | null } | null
@@ -53,6 +54,8 @@ export function LearningSession({
   /** Mastery score required to pass a level (from school settings). */
   threshold?: number
   testReady?: boolean
+  /** Topics still to master before a chapter test unlocks. */
+  remainingTopics?: { id: string; title: string }[]
 }) {
   const [level, setLevel] = useState<'easy' | 'medium' | 'hard'>(
     initialProgress?.level === 'medium' || initialProgress?.level === 'hard'
@@ -168,7 +171,18 @@ export function LearningSession({
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-bold text-slate-900">{topic.title}</h2>
             {initialProgress?.status === 'mastered' ? <Badge tone="green">Mastered</Badge> : null}
-            {offline ? <Badge tone="amber">Local model offline — showing approved material</Badge> : null}
+            {offline ? (
+              <span className="flex flex-wrap items-center gap-2">
+                <Badge tone="amber">AI model offline — showing approved material, not a full lesson</Badge>
+                <button
+                  type="button"
+                  onClick={() => void loadExplanation(level, false)}
+                  className="text-xs font-semibold text-rose-600 hover:underline"
+                >
+                  Retry the AI lesson →
+                </button>
+              </span>
+            ) : null}
           </div>
           {topic.description ? <p className="mt-1 text-sm text-slate-500">{topic.description}</p> : null}
           <ol className="mt-3 flex flex-wrap items-center gap-1.5 text-xs font-semibold" aria-label="Mastery ladder">
@@ -227,8 +241,24 @@ export function LearningSession({
 
       {step === 'blocked' ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5 text-sm text-slate-600">
-          The chapter test unlocks when every topic in the chapter is mastered. Go back to the topic list and finish the
-          remaining topics first — each one follows the same easy → medium → hard ladder.
+          <p className="font-semibold text-stone-700">The chapter test unlocks when every topic is mastered.</p>
+          <p className="mt-1">
+            {remainingTopics && remainingTopics.length > 0
+              ? `Still to master (${remainingTopics.length}):`
+              : 'Go back to the topic list and finish the remaining topics first.'}
+          </p>
+          {remainingTopics && remainingTopics.length > 0 ? (
+            <ul className="mt-2 space-y-1">
+              {remainingTopics.map((t) => (
+                <li key={t.id} className="flex items-center justify-between gap-2">
+                  <span className="truncate">{t.title}</span>
+                  <Link href={`/student/learn?topic=${t.id}`} className="text-xs font-semibold text-rose-600 hover:underline">
+                    Learn →
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
       ) : null}
 

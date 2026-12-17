@@ -66,7 +66,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             lang={lang}
           />
         </Suspense>
-        <div className="mx-auto max-w-6xl p-4 sm:p-6">{children}</div>
+        <div className="mx-auto max-w-6xl p-4 pb-20 sm:p-6 sm:pb-16">{children}</div>
       </main>
       {profile.role === 'student' ? <HelpAgent /> : null}
     </div>
