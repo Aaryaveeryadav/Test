@@ -183,11 +183,24 @@ export async function revokeInvitation(_prev: ActionState, formData: FormData): 
 export async function upsertSchoolClass(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const profile = await requireRole('school_admin')
   const classId = str(formData, 'class_id')
+  const branchId = str(formData, 'branch_id')
   const section = str(formData, 'section') || 'A'
   const academicYear = str(formData, 'academic_year') || String(new Date().getFullYear())
   if (!classId) return { error: 'Choose a class.' }
+  if (!branchId) return { error: 'Choose the branch for this section.' }
 
   const admin = createAdminClient()
+  // The branch decides where the section lives; the curriculum class decides
+  // its board (each section follows exactly one board per academic year).
+  const { data: branch } = await admin
+    .from('branches')
+    .select('id, name')
+    .eq('id', branchId)
+    .eq('school_id', profile.school_id)
+    .eq('status', 'active')
+    .maybeSingle()
+  if (!branch) return { error: 'Branch not found (create it under Branches first).' }
+
   // Schools may run multiple boards (branches); the board is decided per class
   // section, so any active curriculum class can be offered.
   const { data: cls } = await admin.from('classes').select('id, grade, label').eq('id', classId).maybeSingle()
@@ -196,6 +209,7 @@ export async function upsertSchoolClass(_prev: ActionState, formData: FormData):
   const { error } = await admin.from('school_classes').insert({
     school_id: profile.school_id,
     class_id: classId,
+    branch_id: branchId,
     section,
     academic_year: academicYear
   })
@@ -205,10 +219,10 @@ export async function upsertSchoolClass(_prev: ActionState, formData: FormData):
     schoolId: profile.school_id,
     action: 'school_classes.created',
     entity: 'school_classes',
-    details: { class_id: classId, section }
+    details: { class_id: classId, branch_id: branchId, section, academic_year: academicYear }
   })
   revalidatePath('/admin/classes')
-  return { success: 'Class section created.' }
+  return { success: `Class section created in ${branch.name}.` }
 }
 
 export async function upsertClassSubject(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -350,4 +364,96 @@ export async function setUserStatus(_prev: ActionState, formData: FormData): Pro
   revalidatePath('/admin/users')
   revalidatePath('/master/schools')
   return { success: status === 'inactive' ? 'User deactivated — access revoked, including live sessions.' : 'User reactivated.' }
+}
+
+// ---------------------------------------------------------------------------
+// Branches: a school can run several branches; each class section lives in one.
+// ---------------------------------------------------------------------------
+
+export async function upsertBranch(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const profile = await requireRole('school_admin')
+  const id = optStr(formData, 'branch_id')
+  const name = str(formData, 'name')
+  const address = optStr(formData, 'address')
+  if (name.length < 2) return { error: 'Branch name is too short.' }
+  if (name.length > 80) return { error: 'Branch name is too long.' }
+
+  const admin = createAdminClient()
+  if (id) {
+    const { data: existing } = await admin.from('branches').select('id').eq('id', id).eq('school_id', profile.school_id).maybeSingle()
+    if (!existing) return { error: 'Branch not found.' }
+    const { error } = await admin.from('branches').update({ name, address: address ?? undefined }).eq('id', id)
+    if (error) return { error: 'Could not update the branch.' }
+    await audit({ actorId: profile.id, schoolId: profile.school_id, action: 'branches.updated', entity: 'branches', entityId: id, details: { name } })
+    revalidatePath('/admin/branches')
+    revalidatePath('/admin/classes')
+    return { success: 'Branch updated.' }
+  }
+
+  const { data, error } = await admin.from('branches').insert({ school_id: profile.school_id, name, address: address ?? undefined }).select('id').single()
+  if (error) return { error: 'Could not create the branch.' }
+  await audit({ actorId: profile.id, schoolId: profile.school_id, action: 'branches.created', entity: 'branches', entityId: data.id, details: { name } })
+  revalidatePath('/admin/branches')
+  revalidatePath('/admin/classes')
+  return { success: `Branch "${name}" created. You can now create class sections in it.` }
+}
+
+export async function setBranchStatus(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const profile = await requireRole('school_admin')
+  const branchId = str(formData, 'branch_id')
+  const archived = str(formData, 'archived') === '1'
+  const admin = createAdminClient()
+  const { data: existing } = await admin.from('branches').select('id, status').eq('id', branchId).eq('school_id', profile.school_id).maybeSingle()
+  if (!existing) return { error: 'Branch not found.' }
+  if (existing.status === (archived ? 'archived' : 'active')) {
+    return { error: archived ? 'Branch is already archived.' : 'Branch is already active.' }
+  }
+  const { error } = await admin.from('branches').update({ status: archived ? 'archived' : 'active' }).eq('id', branchId)
+  if (error) return { error: 'Could not update the branch.' }
+  await audit({
+    actorId: profile.id,
+    schoolId: profile.school_id,
+    action: `branches.${archived ? 'archived' : 'restored'}`,
+    entity: 'branches',
+    entityId: branchId
+  })
+  revalidatePath('/admin/branches')
+  revalidatePath('/admin/classes')
+  return { success: archived ? 'Branch archived. Its sections are hidden from new setups.' : 'Branch restored.' }
+}
+
+// ---------------------------------------------------------------------------
+// School settings (mastery rules, retention) — editable by the school admin.
+// ---------------------------------------------------------------------------
+
+export async function updateSchoolSettings(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const profile = await requireRole('school_admin')
+  const retentionRaw = num(formData, 'retention_days')
+  const masteryRaw = num(formData, 'mastery_threshold')
+  const questionsRaw = num(formData, 'quiz_question_count')
+
+  const retention = retentionRaw === null ? 90 : Math.min(365, Math.max(7, Math.round(retentionRaw)))
+  const mastery = masteryRaw === null ? 70 : Math.min(100, Math.max(30, Math.round(masteryRaw)))
+  const questions = questionsRaw === null ? 3 : Math.min(10, Math.max(2, Math.round(questionsRaw)))
+
+  const admin = createAdminClient()
+  const { data: school } = await admin.from('schools').select('id, settings').eq('id', profile.school_id).maybeSingle()
+  if (!school) return { error: 'School not found.' }
+  const next = { ...((school.settings ?? {}) as Record<string, unknown>) }
+  delete next.ranking_enabled // retired feature
+  next.retention_days = retention
+  next.mastery_threshold = mastery
+  next.quiz_question_count = questions
+  const { error } = await admin.from('schools').update({ settings: next }).eq('id', profile.school_id)
+  if (error) return { error: 'Could not save the settings.' }
+  await audit({
+    actorId: profile.id,
+    schoolId: profile.school_id,
+    action: 'schools.settings_updated',
+    entity: 'schools',
+    entityId: profile.school_id ?? undefined,
+    details: { retention_days: retention, mastery_threshold: mastery, quiz_question_count: questions }
+  })
+  revalidatePath('/admin')
+  return { success: 'Settings saved. New mastery rules apply to future quizzes immediately.' }
 }

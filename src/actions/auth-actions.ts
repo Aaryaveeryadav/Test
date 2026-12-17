@@ -174,3 +174,83 @@ export async function signOutAction(): Promise<void> {
   await supabase.auth.signOut()
   redirect('/login')
 }
+
+/**
+ * Independent (open-access) student signup — available only while the platform
+ * administrator has the open-access section enabled. No school, no approval:
+ * the account is created immediately with a one-time password.
+ */
+export async function requestIndependentAccess(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const fullName = str(formData, 'full_name')
+  const email = str(formData, 'email').toLowerCase()
+
+  if (fullName.length < 2 || !email.includes('@')) {
+    return { error: 'Please enter your name and a valid email.' }
+  }
+  if (fullName.length > 80 || email.length > 120) {
+    return { error: 'Name or email is too long.' }
+  }
+
+  const { ok } = await rateLimit(`independent_request:${email}`, 3, 3600)
+  if (!ok) return { error: 'Too many requests from this email. Please try again in an hour.' }
+
+  const admin = createAdminClient()
+  const { data: settings } = await admin.from('platform_settings').select('open_access_enabled, open_school_id').eq('id', 1).maybeSingle()
+  if (!settings?.open_access_enabled || !settings.open_school_id) {
+    return { error: 'Open-access study is currently switched off by the platform administrator.' }
+  }
+  const { data: openSchool } = await admin.from('schools').select('id, status').eq('id', settings.open_school_id).maybeSingle()
+  if (!openSchool || openSchool.status !== 'active') {
+    return { error: 'Open-access study is not available right now.' }
+  }
+
+  const { data: existingProfile } = await admin.from('profiles').select('id').eq('email', email).maybeSingle()
+  if (existingProfile) {
+    return { error: 'An account with this email already exists. Please sign in instead.' }
+  }
+
+  const tempPassword = genTempPassword()
+  const { data: created, error: createErr } = await admin.auth.admin.createUser({
+    email,
+    password: tempPassword,
+    email_confirm: true,
+    user_metadata: { full_name: fullName }
+  })
+  if (createErr || !created?.user) {
+    const msg = createErr?.message ?? ''
+    if (msg.includes('already been registered') || msg.includes('already exists')) {
+      return { error: 'An account with this email already exists. Please sign in instead.' }
+    }
+    return { error: 'Could not create the account. Please try again later.' }
+  }
+
+  const { error: profileErr } = await admin.from('profiles').insert({
+    id: created.user.id,
+    email,
+    full_name: fullName,
+    role: 'student',
+    school_id: openSchool.id,
+    independent: true
+  })
+  if (profileErr) {
+    try {
+      await admin.auth.admin.deleteUser(created.user.id)
+    } catch {
+      /* ignore */
+    }
+    return { error: 'Could not finish setup. Please try again later.' }
+  }
+
+  await audit({
+    actorId: created.user.id,
+    schoolId: openSchool.id,
+    action: 'auth.independent_created',
+    entity: 'profiles',
+    entityId: created.user.id
+  })
+
+  return {
+    success: 'Your independent study account is ready!',
+    data: { temp_password: tempPassword, email }
+  }
+}

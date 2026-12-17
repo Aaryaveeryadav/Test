@@ -6,10 +6,38 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { rateLimit } from '@/lib/ratelimit'
 import { answerQuestion } from '@/lib/ai/tutor'
 import { OllamaError } from '@/lib/ai/ollama'
-import { findStoredAnswer, saveStoredAnswer, renderStoredAnswer, storedCitationsForDb } from '@/lib/answer-store'
+import { findStoredAnswer, questionKey, saveStoredAnswer, renderStoredAnswer, storedCitationsForDb } from '@/lib/answer-store'
 
 export const runtime = 'nodejs'
 export const maxDuration = 120
+
+/** Latest teacher review for a message / stored answer (drives student-facing labels). */
+async function latestReview(
+  admin: ReturnType<typeof createAdminClient>,
+  target: { messageId?: string | null; answerKey?: string | null }
+): Promise<{ verdict: string; label: string | null; correction?: string | null } | null> {
+  if (target.messageId) {
+    const { data } = await admin
+      .from('teacher_reviews')
+      .select('verdict, label, correction')
+      .eq('message_id', target.messageId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+    const r = (data ?? [])[0]
+    return r ? { verdict: r.verdict, label: r.label, correction: r.correction } : null
+  }
+  if (target.answerKey) {
+    const { data } = await admin
+      .from('teacher_reviews')
+      .select('verdict, label, correction')
+      .eq('answer_key', target.answerKey)
+      .order('created_at', { ascending: false })
+      .limit(1)
+    const r = (data ?? [])[0]
+    return r ? { verdict: r.verdict, label: r.label, correction: r.correction } : null
+  }
+  return null
+}
 
 const bodySchema = z.object({
   chat_id: z.string().uuid().nullish(),
@@ -102,6 +130,7 @@ export async function POST(req: NextRequest) {
   const stored = await findStoredAnswer(admin, scopeSubject, body.message)
   if (stored && history.length === 0) {
     const content = renderStoredAnswer(stored)
+    const review = await latestReview(admin, { answerKey: questionKey(scopeSubject, body.message) })
     const citations = storedCitationsForDb(stored)
     const { data: userMsg } = await admin
       .from('messages')
@@ -143,7 +172,8 @@ export async function POST(req: NextRequest) {
         diagram: null,
         needs_followup: false,
         flag_status: 'none',
-        created_at: assistantMsg?.created_at
+        created_at: assistantMsg?.created_at,
+        review
       }
     })
   }
@@ -240,7 +270,8 @@ export async function POST(req: NextRequest) {
         diagram: result.diagram,
         needs_followup: result.needs_followup,
         flag_status: 'none',
-        created_at: assistantMsg?.created_at
+        created_at: assistantMsg?.created_at,
+        review: null
       }
     })
   } catch (err) {
@@ -281,9 +312,24 @@ export async function GET(req: NextRequest) {
     .eq('chat_id', chatId)
     .order('created_at', { ascending: true })
     .limit(200)
+  const ids = (messages ?? []).filter((m) => m.role === 'assistant').map((m) => m.id)
+  const reviewMap = new Map<string, { verdict: string; label: string | null; correction?: string | null }>()
+  if (ids.length > 0) {
+    const { data: reviews } = await admin
+      .from('teacher_reviews')
+      .select('message_id, verdict, label, correction')
+      .in('message_id', ids)
+      .order('created_at', { ascending: false })
+    for (const r of reviews ?? []) {
+      if (r.message_id && !reviewMap.has(r.message_id)) reviewMap.set(r.message_id, { verdict: r.verdict, label: r.label, correction: r.correction })
+    }
+  }
+  const withReviews = (messages ?? []).map((m) =>
+    m.role === 'assistant' ? { ...m, review: reviewMap.get(m.id) ?? null } : m
+  )
   return NextResponse.json({
     subject_id: chat.subject_id,
     chapter_id: chat.chapter_id,
-    messages: messages ?? []
+    messages: withReviews
   })
 }

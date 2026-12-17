@@ -4,8 +4,9 @@ import { revalidatePath } from 'next/cache'
 import { requireRole } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { audit } from '@/lib/audit'
-import { num, optStr, str, bool } from '@/lib/form'
+import { num, optStr, str } from '@/lib/form'
 import { syncPyqChunk, removePyqChunk, indexDocumentPages } from '@/lib/rag-sync'
+import { extractPdfPages, topicTitlesFromPages } from '@/lib/pdf'
 import type { ActionState } from '@/lib/types'
 
 // ---------------------------------------------------------------------------
@@ -93,23 +94,26 @@ export async function setSchoolStatus(_prev: ActionState, formData: FormData): P
 export async function updateSchoolSettings(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const profile = await requireRole('master_admin')
   const schoolId = str(formData, 'school_id')
-  const rankingEnabled = bool(formData, 'ranking_enabled')
   const retentionDays = num(formData, 'retention_days') ?? 90
   const admin = createAdminClient()
-  await admin
-    .from('schools')
-    .update({ settings: { ranking_enabled: rankingEnabled, retention_days: Math.min(Math.max(retentionDays, 7), 3650) } })
-    .eq('id', schoolId)
+  // Merge with existing settings so mastery rules set by the school admin stay.
+  const { data: school } = await admin.from('schools').select('id, settings').eq('id', schoolId).maybeSingle()
+  if (!school) return { error: 'School not found.' }
+  const next = { ...((school.settings ?? {}) as Record<string, unknown>) }
+  delete next.ranking_enabled // retired feature
+  next.retention_days = Math.min(Math.max(retentionDays, 7), 3650)
+  const { error } = await admin.from('schools').update({ settings: next }).eq('id', schoolId)
+  if (error) return { error: 'Could not save the settings.' }
   await audit({
     actorId: profile.id,
     schoolId,
     action: 'schools.settings_updated',
     entity: 'schools',
     entityId: schoolId,
-    details: { ranking_enabled: rankingEnabled, retention_days: retentionDays }
+    details: { retention_days: next.retention_days }
   })
   revalidatePath('/master/schools')
-  return { success: 'Settings saved. Ranking stays within the class and is only visible to authorized users.' }
+  return { success: 'Settings saved.' }
 }
 
 /** Invite a school administrator (secret link). */
@@ -185,7 +189,7 @@ export async function upsertCurriculumEntity(_prev: ActionState, formData: FormD
     let row: Record<string, unknown> | null = null
     switch (entity) {
       case 'boards': {
-        const payload = { name: text('name', true), code: text('code', true, 10)!.toUpperCase() }
+        const payload = { name: text('name', true) }
         row = id ? await admin.from('boards').update(payload).eq('id', id).select().single().then((r) => r.data)
           : await admin.from('boards').insert(payload).select().single().then((r) => r.data)
         break
@@ -212,18 +216,6 @@ export async function upsertCurriculumEntity(_prev: ActionState, formData: FormD
         const payload = { chapter_id: uuid('chapter_id', true), title: text('title', true), description: text('description', false, 500) }
         row = id ? await admin.from('topics').update(payload).eq('id', id).select().single().then((r) => r.data)
           : await admin.from('topics').insert(payload).select().single().then((r) => r.data)
-        break
-      }
-      case 'formulas': {
-        const payload = {
-          chapter_id: uuid('chapter_id', true),
-          topic_id: uuid('topic_id', false),
-          title: text('title', true),
-          expression: text('expression', true, 300),
-          description: text('description', false, 500)
-        }
-        row = id ? await admin.from('formulas').update(payload).eq('id', id).select().single().then((r) => r.data)
-          : await admin.from('formulas').insert(payload).select().single().then((r) => r.data)
         break
       }
       case 'textbooks': {
@@ -284,25 +276,35 @@ export async function archiveCurriculumEntity(_prev: ActionState, formData: Form
   const entity = str(formData, 'entity')
   const id = str(formData, 'id')
   const archived = str(formData, 'archived') === '1'
-  const allowed = ['boards', 'classes', 'subjects', 'chapters', 'topics', 'formulas', 'textbooks', 'pyqs']
+  const allowed = ['boards', 'classes', 'subjects', 'chapters', 'topics', 'textbooks', 'pyqs']
   if (!allowed.includes(entity)) return fail('Unknown curriculum item.')
-  const admin = createAdminClient()
-  const { error } = await admin
-    .from(entity)
-    .update({ status: archived ? 'archived' : 'active' })
-    .eq('id', id)
-  if (error) return fail('Could not update the status.')
-  if (entity === 'pyqs' && archived) {
-    await removePyqChunk(id)
+  if (!id) return fail('Missing item id.')
+  try {
+    const admin = createAdminClient()
+    const { data: existing } = await admin.from(entity).select('id, status').eq('id', id).maybeSingle()
+    if (!existing) return fail('Item not found — it may have been removed already.')
+    if (existing.status === (archived ? 'archived' : 'active')) {
+      return fail(archived ? 'This item is already archived.' : 'This item is already active.')
+    }
+    const { error } = await admin
+      .from(entity)
+      .update({ status: archived ? 'archived' : 'active' })
+      .eq('id', id)
+    if (error) return fail(`Could not update the status: ${error.message}`)
+    if (entity === 'pyqs' && archived) {
+      await removePyqChunk(id)
+    }
+    await audit({
+      actorId: profile.id,
+      action: `curriculum.${entity}.${archived ? 'archived' : 'restored'}`,
+      entity,
+      entityId: id
+    })
+    revalidatePath(`/master/curriculum/${entity}`)
+    return { success: archived ? 'Archived (hidden from students, kept for records).' : 'Restored to active.' }
+  } catch (err) {
+    return fail(err instanceof Error ? err.message : 'Could not update the status.')
   }
-  await audit({
-    actorId: profile.id,
-    action: `curriculum.${entity}.${archived ? 'archived' : 'restored'}`,
-    entity,
-    entityId: id
-  })
-  revalidatePath(`/master/curriculum/${entity}`)
-  return { success: archived ? 'Archived (hidden from students, kept for records).' : 'Restored to active.' }
 }
 
 // ---------------------------------------------------------------------------
@@ -375,29 +377,14 @@ export async function extractDocument(_prev: ActionState, formData: FormData): P
   const { data: blob, error: dlErr } = await admin.storage.from('documents').download(doc.storage_path)
   if (dlErr || !blob) return fail('Could not download the file from storage.')
 
-  // Extract per-page text (pdf.js pagerender) so page numbers are preserved.
-  const pages: string[] = []
-  const renderPage = async (pageData: {
-    getTextContent: (opts?: Record<string, unknown>) => Promise<{ items: { str?: string; hasEOL?: boolean }[] }>
-  }) => {
-    const content = await pageData.getTextContent({ normalizeWhitespace: true, disableCombineTextItems: false })
-    let text = ''
-    for (const item of content.items) {
-      text += item.str ?? ''
-      if (item.hasEOL) text += '\n'
-    }
-    pages.push(text)
-    return text
-  }
-
-  let result
+  let result: { pages: string[]; numpages: number }
   try {
-    const pdfParse = (await import('pdf-parse/lib/pdf-parse.js')).default
-    result = await pdfParse(Buffer.from(await blob.arrayBuffer()), { pagerender: renderPage, max: 0 })
+    result = await extractPdfPages(Buffer.from(await blob.arrayBuffer()))
   } catch (err) {
     console.error('pdf_parse_failed', (err as Error).message)
     return fail('Text extraction failed. The PDF may be encrypted or malformed. (Scanned-image OCR is a known gap — see README.)')
   }
+  const pages = result.pages
 
   const pageCount = result.numpages || pages.length
   if (pageCount === 0) return fail('No pages could be read from this PDF.')
@@ -498,4 +485,147 @@ export async function rejectDocument(_prev: ActionState, formData: FormData): Pr
   await audit({ action: 'documents.rejected', entity: 'documents', entityId: docId })
   revalidatePath('/master/documents')
   return { success: 'Document rejected and removed from the search index.' }
+}
+
+// ---------------------------------------------------------------------------
+// Chapter PDF upload: stores the PDF, records the page count, and auto-creates
+// draft topics from the chapter's section headings.
+// ---------------------------------------------------------------------------
+
+export async function uploadChapterPdf(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const profile = await requireRole('master_admin')
+  const chapterId = str(formData, 'chapter_id')
+  const file = formData.get('file')
+
+  if (!chapterId) return fail('Please choose the chapter.')
+  if (!(file instanceof File) || file.size === 0) return fail('Please choose a PDF file.')
+  const maxBytes = (Number(process.env.MAX_UPLOAD_MB || 25)) * 1024 * 1024
+  if (file.size > maxBytes) return fail(`File is too large (max ${Math.round(maxBytes / 1024 / 1024)} MB).`)
+  if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
+    return fail('Only PDF files are supported.')
+  }
+
+  const admin = createAdminClient()
+  const { data: chapter } = await admin
+    .from('chapters')
+    .select('id, number, title, subject_id')
+    .eq('id', chapterId)
+    .maybeSingle()
+  if (!chapter) return fail('Chapter not found.')
+
+  const path = `chapter/${crypto.randomUUID()}.pdf`
+  const buffer = Buffer.from(await file.arrayBuffer())
+  const { error: upErr } = await admin.storage
+    .from('documents')
+    .upload(path, buffer, { contentType: 'application/pdf', upsert: false })
+  if (upErr) return fail(`Upload failed: ${upErr.message}`)
+
+  let result: { pages: string[]; numpages: number }
+  try {
+    result = await extractPdfPages(buffer)
+  } catch (err) {
+    console.error('chapter_pdf_parse_failed', (err as Error).message)
+    // Keep the file (still reviewable in Books & documents) but mark it uploaded.
+    await admin.from('documents').insert({
+      owner_scope: 'master',
+      subject_id: chapter.subject_id,
+      chapter_id: chapter.id,
+      kind: 'textbook',
+      title: `${chapter.number}. ${chapter.title} — chapter PDF`,
+      storage_path: path,
+      uploaded_by: profile.id,
+      status: 'uploaded'
+    })
+    return fail('Stored the PDF, but text extraction failed (encrypted or scanned PDF?). You can review it under Books & documents.')
+  }
+
+  const pageCount = result.numpages || result.pages.length
+  if (pageCount === 0) return fail('No pages could be read from this PDF.')
+
+  const { data: doc, error: docErr } = await admin
+    .from('documents')
+    .insert({
+      owner_scope: 'master',
+      subject_id: chapter.subject_id,
+      chapter_id: chapter.id,
+      kind: 'textbook',
+      title: `${chapter.number}. ${chapter.title} — chapter PDF`,
+      storage_path: path,
+      page_count: pageCount,
+      uploaded_by: profile.id,
+      status: 'extracted'
+    })
+    .select('id')
+    .single()
+  if (docErr || !doc) return fail('Could not record the document.')
+
+  const pageRows = result.pages.map((content, i) => ({
+    document_id: doc.id,
+    page_number: i + 1,
+    content: content.replace(/\u0000/g, '').trim(),
+    status: content.trim().length === 0 ? 'needs_ocr' : 'pending'
+  }))
+  if (pageRows.length > 0) await admin.from('document_pages').insert(pageRows)
+
+  await admin.from('chapters').update({ page_count: pageCount }).eq('id', chapter.id)
+
+  // Auto-fill topics from detected section headings (never duplicates).
+  const { data: existingTopics } = await admin
+    .from('topics')
+    .select('title')
+    .eq('chapter_id', chapter.id)
+  const existingTitles = new Set((existingTopics ?? []).map((t) => String(t.title).toLowerCase()))
+  const detected = topicTitlesFromPages(result.pages)
+  const newTitles = detected.filter((t) => !existingTitles.has(t.toLowerCase()))
+  if (newTitles.length > 0) {
+    await admin.from('topics').insert(newTitles.map((title) => ({ chapter_id: chapter.id, title })))
+  }
+
+  await audit({
+    actorId: profile.id,
+    action: 'curriculum.chapters.pdf_uploaded',
+    entity: 'chapters',
+    entityId: chapter.id,
+    details: { pages: pageCount, topics_created: newTitles.length, document_id: doc.id }
+  })
+  revalidatePath('/master/curriculum/chapters')
+  revalidatePath('/master/curriculum/topics')
+  revalidatePath('/master/documents')
+  return {
+    success:
+      `Stored ${pageCount} pages and set the chapter page count. ` +
+      (newTitles.length > 0
+        ? `Created ${newTitles.length} draft topic${newTitles.length === 1 ? '' : 's'} from the chapter's headings — review them in Topics. `
+        : 'No section headings were detected, so no topics were auto-created — add topics manually. ') +
+      'Approve & index the PDF under Books & documents so the tutor can cite it.'
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Platform settings (master administrator): independent / open-access section.
+// ---------------------------------------------------------------------------
+
+export async function setOpenAccess(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireRole('master_admin')
+  const enabled = str(formData, 'enabled') === '1'
+  const admin = createAdminClient()
+  const { data: settings } = await admin.from('platform_settings').select('id, open_access_enabled').eq('id', 1).maybeSingle()
+  if (!settings) return fail('Platform settings are missing — run the migration.')
+  if (settings.open_access_enabled === enabled) {
+    return fail(enabled ? 'Open access is already on.' : 'Open access is already off.')
+  }
+  const { error } = await admin
+    .from('platform_settings')
+    .update({ open_access_enabled: enabled, updated_at: new Date().toISOString() })
+    .eq('id', 1)
+  if (error) return fail('Could not update the platform setting.')
+  await audit({
+    action: 'platform.open_access',
+    entity: 'platform_settings',
+    entityId: '1',
+    details: { enabled }
+  })
+  revalidatePath('/master')
+  revalidatePath('/signup')
+  return { success: enabled ? 'Open access enabled — independent learners can sign up.' : 'Open access disabled — new independent signups are blocked (existing accounts keep working).' }
 }

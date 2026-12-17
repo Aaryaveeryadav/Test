@@ -23,6 +23,8 @@ export interface Profile {
   status: 'active' | 'inactive'
   roll_number: string | null
   guardian_consent: boolean
+  /** True for open-access learners who do not belong to a school. */
+  independent?: boolean
   created_at?: string
 }
 
@@ -85,6 +87,8 @@ export interface ChatMessageRow {
   created_at: string
   /** Client-only flag: this reply came from the answer store, not the GPU. */
   from_store?: boolean
+  /** Teacher review attached to this answer (verdict + method label). */
+  review?: { verdict: string; label: string | null; correction?: string | null } | null
 }
 
 export interface ActionState {

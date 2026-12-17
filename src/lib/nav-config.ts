@@ -44,6 +44,7 @@ export const NAV_GROUPS: Record<Role, NavGroup[]> = {
       label: 'Learn',
       items: [
         { href: '/student', label: 'Home', icon: Home },
+        { href: '/student/learn', label: 'Learning path', icon: Layers, match: '/student/learn' },
         { href: '/student/tutor', label: 'Ask a question', icon: MessageCircleQuestion },
         { href: '/student/practice', label: 'Practice', icon: ListChecks },
         { href: '/student/assignments', label: 'Assignments', icon: ClipboardCheck },
@@ -63,7 +64,7 @@ export const NAV_GROUPS: Record<Role, NavGroup[]> = {
         { href: '/teacher/assignments', label: 'Assignments', icon: ClipboardCheck },
         { href: '/teacher/topics', label: 'Topic planning', icon: ListChecks },
         { href: '/teacher/notes', label: 'Notes & practice', icon: BookOpen },
-        { href: '/teacher/review', label: 'Review flags', icon: Scale }
+        { href: '/teacher/review', label: 'Review & labels', icon: Scale }
       ]
     }
   ],
@@ -73,6 +74,7 @@ export const NAV_GROUPS: Record<Role, NavGroup[]> = {
       items: [
         { href: '/admin', label: 'Overview', icon: LayoutDashboard },
         { href: '/admin/approvals', label: 'Approvals & invites', icon: UserCog },
+        { href: '/admin/branches', label: 'Branches', icon: School },
         { href: '/admin/classes', label: 'Classes & enrollments', icon: School },
         { href: '/admin/users', label: 'Users', icon: Users },
         { href: '/admin/audit', label: 'Audit log', icon: FileText }

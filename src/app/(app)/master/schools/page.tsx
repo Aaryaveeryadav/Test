@@ -71,7 +71,7 @@ export default async function SchoolsPage() {
 
         <div className="space-y-4">
           {(schools ?? []).map((s) => {
-            const settings = (s.settings ?? {}) as { ranking_enabled?: boolean; retention_days?: number }
+            const settings = (s.settings ?? {}) as { retention_days?: number }
             const board = s.boards as unknown as { name: string } | null
             return (
               <Card key={s.id}>
@@ -102,11 +102,7 @@ export default async function SchoolsPage() {
                     <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">Settings</p>
                     <ActionForm action={updateSchoolSettings} submitLabel="Save settings">
                       <input type="hidden" name="school_id" value={s.id} />
-                      <label className="flex items-center gap-2 text-sm">
-                        <input type="checkbox" name="ranking_enabled" defaultChecked={Boolean(settings.ranking_enabled)} />
-                        Class ranking enabled
-                      </label>
-                      <div className="mt-2">
+                      <div>
                         <label className="text-xs text-slate-500" htmlFor={`ret_${s.id}`}>
                           Chat retention (days)
                         </label>

@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { requestAccess, completeInvite } from '@/actions/auth-actions'
+import { requestAccess, requestIndependentAccess, completeInvite } from '@/actions/auth-actions'
 import { SubmitButton } from '@/components/action-form'
 
 export function RequestAccessForm() {
@@ -187,6 +187,60 @@ export function RequestAccessForm() {
         guardian consent. No Aadhaar or other government ID is ever collected. Phone number is optional and only used
         if your school has an approved need for it.
       </p>
+    </form>
+  )
+}
+
+export function IndependentSignupForm() {
+  const [state, formAction] = useActionState(requestIndependentAccess, {})
+  const temp = typeof state.data?.temp_password === 'string' ? state.data.temp_password : null
+  const email = typeof state.data?.email === 'string' ? state.data.email : null
+
+  if (temp) {
+    return (
+      <div role="status" className="rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">
+        <p className="font-semibold">Account created ✓</p>
+        <p className="mt-1">
+          Email: <code>{email}</code>
+          <br />
+          One-time password: <code className="font-mono font-bold">{temp}</code>
+        </p>
+        <p className="mt-1 text-xs">Write it down now — it is shown only once. Change it after your first sign-in.</p>
+        <p className="mt-2">
+          <Link href="/login" className="font-semibold underline">
+            Go to sign in
+          </Link>
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <form action={formAction} className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="label" htmlFor="ind_full_name">
+            Full name <span className="text-rose-600">*</span>
+          </label>
+          <input id="ind_full_name" name="full_name" required maxLength={80} className="input" />
+        </div>
+        <div>
+          <label className="label" htmlFor="ind_email">
+            Email <span className="text-rose-600">*</span>
+          </label>
+          <input id="ind_email" name="email" type="email" required className="input" />
+        </div>
+      </div>
+      <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">
+        Independent learners study the open-access curriculum chosen by the platform administrator — no school code, no
+        approval step. Progress, quizzes and the AI tutor all work the same way.
+      </p>
+      {state.error ? (
+        <p role="alert" className="text-sm font-medium text-rose-600">
+          {state.error}
+        </p>
+      ) : null}
+      <SubmitButton>Create my study account</SubmitButton>
     </form>
   )
 }

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { requireRole } from '@/lib/auth'
-import { requireTeacherAssignment } from '@/lib/data'
+import { getTeacherAssignments, requireTeacherAssignment } from '@/lib/data'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { audit } from '@/lib/audit'
 import { num, optStr, str } from '@/lib/form'
@@ -502,4 +502,150 @@ export async function teacherRemoveStudent(_prev: ActionState, formData: FormDat
   })
   revalidatePath(`/teacher/class/${assignmentId}`)
   return { success: 'Student removed from this class. Their past work is kept for records.' }
+}
+
+// ---------------------------------------------------------------------------
+// Topic deadlines (per class section) and AI-answer reviews with labels.
+// ---------------------------------------------------------------------------
+
+export async function setTopicDeadline(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const profile = await requireRole('teacher')
+  const assignmentId = str(formData, 'assignment_id')
+  const topicId = str(formData, 'topic_id')
+  const dueRaw = str(formData, 'due_at')
+  const assignment = await requireTeacherAssignment(profile, assignmentId)
+  if (!assignment) return { error: 'You do not teach this class.' }
+  if (!topicId) return { error: 'Missing topic.' }
+  const due = new Date(dueRaw)
+  if (Number.isNaN(due.getTime())) return { error: 'Please pick a valid date and time.' }
+
+  const admin = createAdminClient()
+  const { data: topic } = await admin
+    .from('topics')
+    .select('id, title, chapters(subject_id)')
+    .eq('id', topicId)
+    .maybeSingle()
+  const subjectId = (topic?.chapters as unknown as { subject_id: string } | null)?.subject_id
+  if (!topic || subjectId !== assignment.subjectId) {
+    return { error: 'That topic does not belong to your subject.' }
+  }
+
+  const dueIso = due.toISOString()
+  const { error } = await admin
+    .from('topic_deadlines')
+    .upsert(
+      {
+        school_id: assignment.schoolId,
+        school_class_id: assignment.schoolClassId,
+        subject_id: assignment.subjectId,
+        topic_id: topicId,
+        due_at: dueIso,
+        created_by: profile.id,
+        updated_at: new Date().toISOString()
+      },
+      { onConflict: 'school_class_id,topic_id' }
+    )
+  if (error) return { error: 'Could not save the deadline.' }
+  await audit({
+    actorId: profile.id,
+    schoolId: assignment.schoolId,
+    action: 'topic_deadlines.set',
+    entity: 'topic_deadlines',
+    entityId: topicId,
+    details: { topic: topic.title, due_at: dueIso, class: assignment.className }
+  })
+  revalidatePath(`/teacher/class/${assignmentId}`)
+  revalidatePath('/student/learn')
+  revalidatePath('/student/progress')
+  return { success: `Deadline set for “${topic.title}”.` }
+}
+
+const REVIEW_LABELS = ['board_aligned', 'competitive', 'supplementary'] as const
+
+export async function reviewAiAnswer(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const profile = await requireRole('teacher')
+  const messageId = optStr(formData, 'message_id')
+  const answerKey = optStr(formData, 'answer_key')
+  const verdictRaw = str(formData, 'verdict')
+  const labelRaw = str(formData, 'label')
+  const correction = optStr(formData, 'correction')
+  const note = optStr(formData, 'note')
+
+  if (!messageId && !answerKey) return { error: 'Missing the answer to review.' }
+  if (!['approved', 'corrected', 'rejected'].includes(verdictRaw)) {
+    return { error: 'Please choose whether the answer is correct, needs a correction, or is wrong.' }
+  }
+  const label = REVIEW_LABELS.includes(labelRaw as (typeof REVIEW_LABELS)[number]) ? labelRaw : null
+  if (verdictRaw === 'approved' && labelRaw && !label) {
+    return { error: 'Label must be board-aligned, competitive-exam-focused or supplementary.' }
+  }
+  if (verdictRaw === 'corrected' && !correction) {
+    return { error: 'Please write the correction so students and the tutor can learn from it.' }
+  }
+
+  const assignments = await getTeacherAssignments(profile)
+  const pairs = new Set(assignments.map((a) => `${a.schoolClassId}:${a.subjectId}`))
+  let subjectId: string | null = null
+  let schoolId: string | null = assignments[0]?.schoolId ?? profile.school_id ?? null
+  let boardId: string | null = null
+
+  const admin = createAdminClient()
+  if (messageId) {
+    const { data: message } = await admin
+      .from('messages')
+      .select('id, chat_id, chats(school_class_id, subject_id, school_classes(classes(board_id)))')
+      .eq('id', messageId)
+      .maybeSingle()
+    const chat = message?.chats as unknown as
+      | { school_class_id: string; subject_id: string; school_classes: { classes: { board_id: string | null } | null } | null }
+      | null
+    if (!message || !chat) return { error: 'Answer not found.' }
+    if (!pairs.has(`${chat.school_class_id}:${chat.subject_id}`)) {
+      return { error: 'This answer belongs to a class you do not teach.' }
+    }
+    subjectId = chat.subject_id
+    boardId = chat.school_classes?.classes?.board_id ?? null
+  } else if (answerKey) {
+    const { data: stored } = await admin
+      .from('answer_store')
+      .select('id, subject_id')
+      .eq('question_key', answerKey)
+      .maybeSingle()
+    if (!stored) return { error: 'Stored answer not found.' }
+    if (!assignments.some((a) => a.subjectId === stored.subject_id)) {
+      return { error: 'This stored answer belongs to a subject you do not teach.' }
+    }
+    subjectId = stored.subject_id
+  }
+
+  const { error } = await admin.from('teacher_reviews').insert({
+    teacher_id: profile.id,
+    school_id: schoolId,
+    subject_id: subjectId,
+    board_id: boardId,
+    message_id: messageId,
+    answer_key: answerKey,
+    verdict: verdictRaw as 'approved' | 'corrected' | 'rejected',
+    label: label as 'board_aligned' | 'competitive' | 'supplementary' | null,
+    correction,
+    note
+  })
+  if (error) return { error: 'Could not save the review.' }
+  await audit({
+    actorId: profile.id,
+    schoolId: schoolId ?? undefined,
+    action: 'teacher_reviews.created',
+    entity: 'teacher_reviews',
+    entityId: messageId ?? answerKey ?? undefined,
+    details: { verdict: verdictRaw, label }
+  })
+  revalidatePath('/teacher/review')
+  return {
+    success:
+      verdictRaw === 'approved'
+        ? `Approved${label ? ' and labelled' : ''}. Students will now see this answer with its review label.`
+        : verdictRaw === 'corrected'
+          ? 'Correction recorded. The answer is marked as corrected — students see your correction label, and the tutor treats the correction as guidance.'
+          : 'Marked as wrong. Students will not see this answer as approved.'
+  }
 }

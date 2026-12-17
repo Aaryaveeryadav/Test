@@ -21,18 +21,12 @@ export default async function SubjectPage({ params }: { params: Promise<{ subjec
   ])
 
   const admin = createAdminClient()
-  const [{ data: attempts }, { data: formulas }] = await Promise.all([
-    admin
-      .from('practice_attempts')
-      .select('topic_id, correct, created_at')
-      .eq('student_id', profile.id)
-      .eq('subject_id', subjectId)
-      .limit(500),
-    admin
-      .from('formulas')
-      .select('id, chapter_id, title, expression, description, topics(title)')
-      .in('chapter_id', chapters.length > 0 ? chapters.map((c) => c.id) : ['00000000-0000-0000-0000-000000000000'])
-  ])
+  const { data: attempts } = await admin
+    .from('practice_attempts')
+    .select('topic_id, correct, created_at')
+    .eq('student_id', profile.id)
+    .eq('subject_id', subjectId)
+    .limit(500)
 
   const topicIds = chapters.flatMap((c) => c.topics.map((t) => t.id))
   const myAttempts = (attempts ?? []).filter((a) => a.topic_id && topicIds.includes(a.topic_id))
@@ -50,6 +44,12 @@ export default async function SubjectPage({ params }: { params: Promise<{ subjec
         <div className="flex flex-wrap gap-2">
           <Link href={`/student/tutor?subject=${subjectId}`} className="btn-primary">
             Ask the tutor
+          </Link>
+          <Link href="/student/learn" className="btn-primary">
+            Learn a topic
+          </Link>
+          <Link href={`/student/learn?subject=${subjectId}`} className="btn-secondary">
+            Subject mixed test
           </Link>
           <Link href={`/student/practice?subject=${subjectId}`} className="btn-secondary">
             Practice questions
@@ -69,7 +69,6 @@ export default async function SubjectPage({ params }: { params: Promise<{ subjec
       ) : (
         <div className="space-y-4">
           {chapters.map((c) => {
-            const chapterFormulas = (formulas ?? []).filter((f) => f.chapter_id === c.id)
             return (
               <Card key={c.id}>
                 <CardTitle
@@ -99,27 +98,19 @@ export default async function SubjectPage({ params }: { params: Promise<{ subjec
                           <div className="w-40">
                             <ProgressBar pct={state === 'excluded' ? null : p} />
                           </div>
+                          {state !== 'excluded' ? (
+                            <Link
+                              href={`/student/learn?topic=${t.id}`}
+                              className="rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white hover:bg-rose-700"
+                            >
+                              Learn →
+                            </Link>
+                          ) : null}
                         </li>
                       )
                     })}
                   </ul>
                 )}
-                {chapterFormulas.length > 0 ? (
-                  <div className="mt-3">
-                    <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">Key formulas</p>
-                    <ul className="space-y-1">
-                      {chapterFormulas.map((f) => (
-                        <li key={f.id} className="text-sm text-slate-600">
-                          <span className="font-semibold text-slate-700">{f.title}:</span>{' '}
-                          <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[13px]">{f.expression}</code>
-                          {(f.topics as unknown as { title: string } | null) ? (
-                            <span className="ml-1 text-xs text-slate-400">({(f.topics as unknown as { title: string }).title})</span>
-                          ) : null}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
               </Card>
             )
           })}

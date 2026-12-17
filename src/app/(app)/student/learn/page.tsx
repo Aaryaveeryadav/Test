@@ -1,0 +1,273 @@
+import Link from 'next/link'
+import { requireRole } from '@/lib/auth'
+import { getStudentContext, getSchoolSettings, getTopicOverrideMap, getSubjectChapters } from '@/lib/data'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { LearningSession } from '@/components/topic-learner'
+import { Badge, Card, CardTitle, EmptyState, PageHeader } from '@/components/ui'
+
+export const metadata = { title: 'Learning path' }
+
+const STATUS_BADGE: Record<string, { label: string; tone: 'slate' | 'amber' | 'green' | 'indigo' }> = {
+  learning: { label: 'Learning', tone: 'indigo' },
+  needs_review: { label: 'Needs review', tone: 'amber' },
+  mastered: { label: 'Mastered', tone: 'green' }
+}
+
+export default async function LearnPage({
+  searchParams
+}: {
+  searchParams: Promise<{ topic?: string; chapter?: string; subject?: string }>
+}) {
+  const params = await searchParams
+  const profile = await requireRole('student')
+  const ctx = await getStudentContext(profile)
+  if (!ctx || ctx.subjects.length === 0) {
+    return (
+      <>
+        <PageHeader title="Learning path" />
+        <EmptyState title="No subjects enabled yet" hint="Your school admin needs to add subjects to your class section." />
+      </>
+    )
+  }
+
+  const admin = createAdminClient()
+  const settings = await getSchoolSettings(ctx.schoolId)
+
+  // ------- Host a session (topic ladder / chapter test / subject test) -------
+  if (params.topic || params.chapter || params.subject) {
+    if (params.topic) {
+      const { data: topic } = await admin
+        .from('topics')
+        .select('id, title, description, status, chapter_id, chapters(id, number, title, subject_id, status)')
+        .eq('id', params.topic)
+        .eq('status', 'active')
+        .maybeSingle()
+      const chapter = topic?.chapters as unknown as { id: string; number: number; title: string; subject_id: string; status: string } | null
+      const subject = ctx.subjects.find((s) => s.id === chapter?.subject_id)
+      if (!topic || !chapter || !subject || chapter.status !== 'active') {
+        return (
+          <>
+            <PageHeader title="Learning path" />
+            <EmptyState title="Topic not available" hint="It may be archived or not enabled for your class." />
+            <p className="mt-3 text-sm">
+              <Link href="/student/learn" className="font-semibold text-rose-600 hover:underline">
+                ← Back to your learning path
+              </Link>
+            </p>
+          </>
+        )
+      }
+      const overrides = await getTopicOverrideMap(ctx.schoolClassId, subject.id)
+      const { data: progressRow } = await admin
+        .from('topic_progress')
+        .select('level, status, last_score')
+        .eq('student_id', profile.id)
+        .eq('topic_id', topic.id)
+        .maybeSingle()
+      return (
+        <>
+          <PageHeader
+            title="Learn a topic"
+            subtitle={`${ctx.boardName} · Class ${ctx.grade} · ${subject.name} · ${chapter.title}`}
+          />
+          <div className="mb-4">
+            <Link href={`/student/subject/${subject.id}`} className="text-sm font-semibold text-rose-600 hover:underline">
+              ← Back to {subject.name}
+            </Link>
+          </div>
+          <LearningSession
+            mode="topic"
+            topic={{ id: topic.id, title: topic.title, description: topic.description }}
+            chapter={{ id: chapter.id, title: chapter.title, number: chapter.number }}
+            subject={{ id: subject.id, name: subject.name }}
+            initialProgress={(progressRow as { level: 'easy' | 'medium' | 'hard' | 'mastered'; status: 'learning' | 'mastered' | 'needs_review'; last_score: number | null } | null) ?? null}
+            threshold={settings.mastery_threshold}
+          />
+          {overrides.get(topic.id) === 'emphasized' ? (
+            <p className="mt-3 text-xs font-semibold text-amber-700">Your teacher marked this topic as emphasized.</p>
+          ) : null}
+        </>
+      )
+    }
+
+    if (params.chapter) {
+      const { data: chapter } = await admin
+        .from('chapters')
+        .select('id, number, title, subject_id, status')
+        .eq('id', params.chapter)
+        .maybeSingle()
+      const subject = ctx.subjects.find((s) => s.id === chapter?.subject_id)
+      if (!chapter || !subject || chapter.status !== 'active') {
+        return (
+          <>
+            <PageHeader title="Learning path" />
+            <EmptyState title="Chapter not available" />
+          </>
+        )
+      }
+      // Chapter test unlocks only when every topic is mastered.
+      const { data: topics } = await admin
+        .from('topics')
+        .select('id, title, status')
+        .eq('chapter_id', chapter.id)
+        .eq('status', 'active')
+      const overrides = await getTopicOverrideMap(ctx.schoolClassId, subject.id)
+      const active = (topics ?? []).filter((t) => overrides.get(t.id) !== 'excluded')
+      const { data: progressRows } = await admin
+        .from('topic_progress')
+        .select('topic_id, status')
+        .eq('student_id', profile.id)
+        .in('topic_id', active.length > 0 ? active.map((t) => t.id) : ['00000000-0000-0000-0000-000000000000'])
+      const mastered = new Set((progressRows ?? []).filter((p) => p.status === 'mastered').map((p) => p.topic_id))
+      const ready = active.length > 0 && active.every((t) => mastered.has(t.id))
+      return (
+        <>
+          <PageHeader
+            title="Chapter test"
+            subtitle={`${ctx.boardName} · Class ${ctx.grade} · ${subject.name}`}
+          />
+          <div className="mb-4">
+            <Link href={`/student/subject/${subject.id}`} className="text-sm font-semibold text-rose-600 hover:underline">
+              ← Back to {subject.name}
+            </Link>
+          </div>
+          <LearningSession
+            mode="chapter_test"
+            chapter={{ id: chapter.id, title: chapter.title, number: chapter.number }}
+            subject={{ id: subject.id, name: subject.name }}
+            testReady={ready}
+            threshold={settings.mastery_threshold}
+          />
+        </>
+      )
+    }
+
+    // subject mixed test
+    const subject = ctx.subjects.find((s) => s.id === params.subject)
+    if (!subject) {
+      return (
+        <>
+          <PageHeader title="Learning path" />
+          <EmptyState title="Subject not available" />
+        </>
+      )
+    }
+    return (
+      <>
+        <PageHeader title="Subject mixed test" subtitle={`${ctx.boardName} · Class ${ctx.grade} · ${subject.name}`} />
+        <div className="mb-4">
+          <Link href={`/student/subject/${subject.id}`} className="text-sm font-semibold text-rose-600 hover:underline">
+            ← Back to {subject.name}
+          </Link>
+        </div>
+        <LearningSession mode="subject_test" subject={{ id: subject.id, name: subject.name }} threshold={settings.mastery_threshold} />
+      </>
+    )
+  }
+
+  // ------- Picker: every subject → chapter → topic with its next step -------
+  const [allChapters, progressRes] = await Promise.all([
+    Promise.all(
+      ctx.subjects.map(async (s) => ({
+        subject: s,
+        chapters: await getSubjectChapters(s.id),
+        overrides: await getTopicOverrideMap(ctx.schoolClassId, s.id)
+      }))
+    ),
+    admin
+      .from('topic_progress')
+      .select('topic_id, level, status')
+      .eq('student_id', profile.id)
+      .limit(2000)
+  ])
+  const progressMap = new Map(((progressRes.data ?? []) as { topic_id: string; level: string; status: string }[]).map((p) => [p.topic_id, p]))
+
+  return (
+    <>
+      <PageHeader
+        title="Learning path"
+        subtitle={`Pick any topic — the tutor teaches it in three levels (easy → medium → hard) with a short check after each level. A level needs ${settings.mastery_threshold}% to pass.`}
+      />
+      {allChapters.map(({ subject, chapters, overrides }) => {
+        const topicIds = chapters.flatMap((c) => c.topics.map((t) => t.id)).filter((id) => overrides.get(id) !== 'excluded')
+        const masteredCount = topicIds.filter((id) => progressMap.get(id)?.status === 'mastered').length
+        return (
+          <Card key={subject.id} className="mb-4">
+            <CardTitle
+              right={
+                <div className="flex items-center gap-2">
+                  <Badge tone={masteredCount === topicIds.length && topicIds.length > 0 ? 'green' : 'slate'}>
+                    {masteredCount}/{topicIds.length} mastered
+                  </Badge>
+                  <Link
+                    href={`/student/learn?subject=${subject.id}`}
+                    className="text-sm font-semibold text-rose-600 hover:underline"
+                  >
+                    Mixed test →
+                  </Link>
+                </div>
+              }
+            >
+              {subject.name}
+            </CardTitle>
+            {chapters.length === 0 ? (
+              <p className="text-sm text-slate-500">No chapters yet for this subject.</p>
+            ) : (
+              <div className="space-y-4">
+                {chapters.map((c) => {
+                  const activeTopics = c.topics.filter((t) => overrides.get(t.id) !== 'excluded')
+                  const allMastered = activeTopics.length > 0 && activeTopics.every((t) => progressMap.get(t.id)?.status === 'mastered')
+                  return (
+                    <div key={c.id}>
+                      <div className="mb-1 flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-bold text-slate-700">
+                          Ch {c.number}. {c.title}
+                        </p>
+                        {allMastered ? (
+                          <Link
+                            href={`/student/learn?chapter=${c.id}`}
+                            className="rounded-full bg-emerald-600 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-700"
+                          >
+                            Chapter test unlocked — take it →
+                          </Link>
+                        ) : (
+                          <span className="text-xs text-slate-400">
+                            {activeTopics.length === 0 ? 'no topics yet' : `${activeTopics.filter((t) => progressMap.get(t.id)?.status === 'mastered').length}/${activeTopics.length} topics mastered`}
+                          </span>
+                        )}
+                      </div>
+                      <ul className="space-y-1">
+                        {c.topics.map((t) => {
+                          const p = progressMap.get(t.id)
+                          const excluded = overrides.get(t.id) === 'excluded'
+                          const emphasized = overrides.get(t.id) === 'emphasized'
+                          const badge = p ? STATUS_BADGE[p.status] : null
+                          return (
+                            <li key={t.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-100 px-3 py-1.5 text-sm">
+                              <span className="min-w-0 flex-1 truncate text-slate-700">{t.title}</span>
+                              {excluded ? <Badge tone="rose">Not in syllabus</Badge> : null}
+                              {emphasized ? <Badge tone="amber">Emphasized</Badge> : null}
+                              {badge ? <Badge tone={badge.tone}>{badge.label}</Badge> : <Badge tone="slate">Not started</Badge>}
+                              {!excluded ? (
+                                <Link
+                                  href={`/student/learn?topic=${t.id}`}
+                                  className="rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white hover:bg-rose-700"
+                                >
+                                  {p ? 'Continue' : 'Learn'} →
+                                </Link>
+                              ) : null}
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </Card>
+        )
+      })}
+    </>
+  )
+}

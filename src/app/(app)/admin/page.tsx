@@ -1,6 +1,8 @@
 import { requireRole } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { ActionForm } from '@/components/action-form'
 import { Card, CardTitle, PageHeader, StatCard } from '@/components/ui'
+import { updateSchoolSettings } from '@/actions/admin-actions'
 
 export const metadata = { title: 'School overview' }
 
@@ -18,7 +20,7 @@ export default async function AdminHome() {
   const students = (users ?? []).filter((u) => u.role === 'student').length
   const teachers = (users ?? []).filter((u) => u.role === 'teacher').length
   const inactive = (users ?? []).filter((u) => u.status !== 'active').length
-  const settings = (school?.settings ?? {}) as { ranking_enabled?: boolean; retention_days?: number }
+  const settings = (school?.settings ?? {}) as { retention_days?: number; mastery_threshold?: number; quiz_question_count?: number }
 
   return (
     <>
@@ -38,20 +40,60 @@ export default async function AdminHome() {
       </div>
 
       <Card className="mt-6">
-        <CardTitle>School settings (managed by the platform administrator)</CardTitle>
-        <ul className="space-y-1 text-sm text-slate-600">
-          <li>
-            Class ranking: <strong>{settings.ranking_enabled ? 'Enabled' : 'Disabled'}</strong> — when enabled it stays
-            inside each class and is visible only to that class&apos;s teachers.
-          </li>
-          <li>
-            Chat retention: <strong>{settings.retention_days ?? 90} days</strong> — tutor chats are deleted
-            automatically after this window.
-          </li>
-        </ul>
-        <p className="mt-2 text-xs text-slate-400">
-          Need a change? Contact the platform (master) administrator — changes are recorded in the audit log.
+        <CardTitle>Mastery &amp; retention settings</CardTitle>
+        <p className="mb-3 text-xs text-slate-500">
+          The AI tutor moves a student from easy → medium → hard, quizzing at every level. These rules decide when a
+          level is passed and when chats are cleaned up. Changes are recorded in the audit log.
         </p>
+        <ActionForm action={updateSchoolSettings} submitLabel="Save settings">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label className="label" htmlFor="mastery_threshold">
+                Mastery score (%)
+              </label>
+              <input
+                id="mastery_threshold"
+                name="mastery_threshold"
+                type="number"
+                min={30}
+                max={100}
+                defaultValue={settings.mastery_threshold ?? 70}
+                className="input"
+              />
+              <p className="mt-1 text-xs text-slate-400">Quiz score needed to pass each level (30–100).</p>
+            </div>
+            <div>
+              <label className="label" htmlFor="quiz_question_count">
+                Questions per quiz
+              </label>
+              <input
+                id="quiz_question_count"
+                name="quiz_question_count"
+                type="number"
+                min={2}
+                max={10}
+                defaultValue={settings.quiz_question_count ?? 3}
+                className="input"
+              />
+              <p className="mt-1 text-xs text-slate-400">How many questions per level check (2–10).</p>
+            </div>
+            <div>
+              <label className="label" htmlFor="retention_days">
+                Chat retention (days)
+              </label>
+              <input
+                id="retention_days"
+                name="retention_days"
+                type="number"
+                min={7}
+                max={365}
+                defaultValue={settings.retention_days ?? 90}
+                className="input"
+              />
+              <p className="mt-1 text-xs text-slate-400">Tutor chats auto-delete after this window (7–365).</p>
+            </div>
+          </div>
+        </ActionForm>
       </Card>
     </>
   )
