@@ -59,8 +59,8 @@ export const DICT = {
   landing_h1_b: { en: 'Every way', hi: 'हर तरीका' },
   landing_h1_c: { en: 'to solve it.', hi: 'से समाधान।' },
   landing_sub: {
-    en: 'Ask any question from your syllabus. Sahayak shows the same answer worked out different ways — so you learn the reasoning, not just the result. Every answer cites your school’s approved books and past-year questions.',
-    hi: 'अपने पाठ्यक्रम का कोई भी प्रश्न पूछें। सहायक एक ही उत्तर अलग-अलग तरीकों से दिखाता है — ताकि आप केवल परिणाम नहीं, तर्क-प्रक्रिया सीखें। हर उत्तर में विद्यालय की स्वीकृत पुस्तकों और पिछले वर्षों के प्रश्नों का संदर्भ होता है।'
+    en: 'Ask any question from your syllabus. Kritin Sahayak shows the same answer worked out different ways — so you learn the reasoning, not just the result. Every answer cites your school’s approved books and past-year questions.',
+    hi: 'अपने पाठ्यक्रम का कोई भी प्रश्न पूछें। कृतिन सहायक एक ही उत्तर अलग-अलग तरीकों से दिखाता है — ताकि आप केवल परिणाम नहीं, तर्क-प्रक्रिया सीखें। हर उत्तर में विद्यालय की स्वीकृत पुस्तकों और पिछले वर्षों के प्रश्नों का संदर्भ होता है।'
   },
   landing_cta: { en: 'Request access with school code', hi: 'विद्यालय कोड से पहुँच का अनुरोध करें' },
   landing_signin: { en: 'Sign in', hi: 'साइन इन' },

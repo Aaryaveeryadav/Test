@@ -11,8 +11,8 @@ import { PWARegister } from '@/components/pwa-register'
 
 export const metadata: Metadata = {
   title: {
-    default: 'Sahayak — Secure Study Platform',
-    template: '%s · Sahayak'
+    default: 'Kritin Sahayak — Secure Study Platform',
+    template: '%s · Kritin Sahayak'
   },
   description:
     'Multi-school study platform for Class 10 & 12: grounded AI tutor over approved material, practice, assignments and progress — with a local AI model only.',

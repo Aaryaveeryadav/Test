@@ -51,7 +51,7 @@ export default async function AuthEntryPage({
 
           <div className="mb-6 text-center">
             <h1 className="mt-2 font-serif text-3xl font-bold tracking-tight text-stone-900">
-              {hi ? 'सहायक में साइन इन करें' : 'Sign in to Sahayak'}
+              {hi ? 'कृतिन सहायक में साइन इन करें' : 'Sign in to Kritin Sahayak'}
             </h1>
             <p className="mt-1.5 text-sm text-stone-500">
               {hi
@@ -91,7 +91,7 @@ export default async function AuthEntryPage({
       </main>
 
       <footer className="border-t border-stone-200/70 py-4 text-center text-xs text-stone-400">
-        Sahayak Study Platform ·{' '}
+        Kritin Sahayak Study Platform ·{' '}
         {hi
           ? 'AI उत्तर सदा सत्यापित नहीं होते — अपने शिक्षकों से जाँच करते रहें।'
           : 'AI answers are not guaranteed correct — always verify with your teachers.'}

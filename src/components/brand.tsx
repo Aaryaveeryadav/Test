@@ -18,7 +18,7 @@ export function BrandLockup({ compact = false }: { compact?: boolean }) {
     <span className="flex min-w-0 items-center gap-2.5">
       <BrandMark className={compact ? 'h-8 w-8' : 'h-9 w-9'} />
       <span className="leading-tight">
-        <span className="block font-serif text-lg font-bold tracking-tight text-stone-900">Sahayak</span>
+        <span className="block font-serif text-lg font-bold tracking-tight text-stone-900">Kritin Sahayak</span>
         <span className="block text-[10px] font-bold uppercase tracking-[0.18em] text-rose-700">
           Every way to solve
         </span>
