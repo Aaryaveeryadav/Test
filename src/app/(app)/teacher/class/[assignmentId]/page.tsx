@@ -6,6 +6,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getSchoolSettings } from '@/lib/data'
 import { attentionTopics, computeTopicProgress } from '@/lib/progress'
 import { BackLink, Card, CardTitle, EmptyState, MasteryBadge, PageHeader, ProgressBar, StatCard, Th, Td } from '@/components/ui'
+import { AddStudentForm, RemoveStudentButton } from '@/components/roster-forms'
+import { teacherAddStudent, teacherRemoveStudent } from '@/actions/teacher-actions'
 import { formatDateTime, truncate } from '@/lib/utils'
 
 export const metadata = { title: 'Class dashboard' }
@@ -20,7 +22,7 @@ export default async function ClassDashboard({ params }: { params: Promise<{ ass
   const [{ data: students }, { data: attempts }, settings, chapters] = await Promise.all([
     admin
       .from('enrollments')
-      .select('student_id, profiles(id, full_name, roll_number, status)')
+      .select('student_id, profiles(id, full_name, roll_number, email, status)')
       .eq('school_class_id', assignment.schoolClassId)
       .eq('status', 'active'),
     admin
@@ -65,6 +67,7 @@ export default async function ClassDashboard({ params }: { params: Promise<{ ass
       id: s.student_id,
       name: (s.profiles as unknown as { full_name: string } | null)?.full_name ?? '—',
       roll: (s.profiles as unknown as { roll_number: string | null } | null)?.roll_number ?? '—',
+      email: (s.profiles as unknown as { email: string } | null)?.email ?? '—',
       attempts: mine.length,
       avg
     }
@@ -107,6 +110,7 @@ export default async function ClassDashboard({ params }: { params: Promise<{ ass
                 <Th>Roll</Th>
                 <Th>Attempts</Th>
                 <Th>Mastery</Th>
+                <Th>Manage</Th>
               </tr>
             </thead>
             <tbody className="divide-y">
@@ -120,11 +124,28 @@ export default async function ClassDashboard({ params }: { params: Promise<{ ass
                       <ProgressBar pct={s.avg} />
                     </div>
                   </Td>
+                  <Td>
+                    <RemoveStudentButton
+                      action={teacherRemoveStudent}
+                      assignmentId={assignment.id}
+                      studentId={s.id}
+                      studentName={s.name}
+                    />
+                  </Td>
                 </tr>
               ))}
             </tbody>
           </table>
           {perStudent.length === 0 ? <EmptyState title="No students enrolled yet" /> : null}
+        </Card>
+
+        <Card>
+          <CardTitle>Add a student to this class</CardTitle>
+          <p className="mb-3 text-xs text-slate-500">
+            Creates the student account immediately and gives you a one-time password to share in person. If the email
+            already belongs to a student of your school, they are simply enrolled into this class.
+          </p>
+          <AddStudentForm action={teacherAddStudent} assignmentId={assignment.id} />
         </Card>
 
         <Card>
