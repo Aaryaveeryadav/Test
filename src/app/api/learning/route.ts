@@ -57,7 +57,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid request.' }, { status: 400 })
   }
 
-  const { ok } = await rateLimit(`learning:${profile.id}`, 40, 3600)
+  // Fail closed: a limiter outage must not open an unlimited AI window.
+  const { ok } = await rateLimit(`learning:${profile.id}`, 40, 3600, { failClosed: true })
   if (!ok) {
     return NextResponse.json({ error: 'You have used your fair-share of AI checks for this hour. Take a short break and try again.' }, { status: 429 })
   }

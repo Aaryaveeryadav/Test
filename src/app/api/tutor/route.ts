@@ -66,6 +66,23 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid request.' }, { status: 400 })
   }
 
+  // ---- Fair-use limit for EVERY request (store hits included) --------------
+  // Cached answers consume no model time but DO write chat messages and touch
+  // the database; without this cap, replaying one cached question in a loop
+  // would create unbounded writes. Fail closed when the limiter is down.
+  const anyLimit = await rateLimit(
+    `tutor:any:${profile.id}`,
+    Number(process.env.TUTOR_HOURLY_LIMIT || 60),
+    3600,
+    { failClosed: true }
+  )
+  if (!anyLimit.ok) {
+    return NextResponse.json(
+      { error: 'You have used your fair-share of tutor requests for this hour. Please take a short break and try again.' },
+      { status: 429 }
+    )
+  }
+
   const admin = createAdminClient()
   let chatId = body.chat_id ?? null
   let scopeSubject = body.subject_id
@@ -125,8 +142,9 @@ export async function POST(req: NextRequest) {
 
   // ---- Answer store (Upay-style) ------------------------------------------
   // A question whose answer is already recorded is served instantly from the
-  // database — the GPU never has to wake up for it. Store hits bypass the
-  // fair-use model limits because no model time is consumed.
+  // database — the GPU never has to wake up for it. Store hits skip the MODEL
+  // limits below (no model time consumed) but remain capped by the per-student
+  // hourly request limit above, which bounds database writes.
   const stored = await findStoredAnswer(admin, scopeSubject, body.message)
   if (stored && history.length === 0) {
     const content = renderStoredAnswer(stored)
@@ -178,9 +196,10 @@ export async function POST(req: NextRequest) {
     })
   }
 
-  // Rate limits protect the shared RTX 3050 model server (model path only).
-  const burst = await rateLimit(`tutor:burst:${profile.id}`, Number(process.env.TUTOR_BURST_LIMIT || 5), 300)
-  const daily = await rateLimit(`tutor:daily:${profile.id}`, Number(process.env.TUTOR_DAILY_LIMIT || 30), 86_400)
+  // Rate limits protect the shared RTX 3050 model server (expensive model
+  // generation only — store hits already returned above). Fail closed.
+  const burst = await rateLimit(`tutor:burst:${profile.id}`, Number(process.env.TUTOR_BURST_LIMIT || 5), 300, { failClosed: true })
+  const daily = await rateLimit(`tutor:daily:${profile.id}`, Number(process.env.TUTOR_DAILY_LIMIT || 30), 86_400, { failClosed: true })
   if (!burst.ok) {
     return NextResponse.json(
       { error: 'You are asking questions very quickly. Please wait a few minutes and try again.', model_online: true },

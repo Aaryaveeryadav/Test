@@ -2,7 +2,8 @@
 
 import { useActionState, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { requestAccess, requestIndependentAccess, completeInvite } from '@/actions/auth-actions'
+import { requestAccess, requestIndependentAccess, completeInvite, resendVerificationEmail } from '@/actions/auth-actions'
+import type { ActionState } from '@/lib/types'
 import { SubmitButton } from '@/components/action-form'
 
 export function RequestAccessForm() {
@@ -195,17 +196,45 @@ export function IndependentSignupForm() {
   const [state, formAction] = useActionState(requestIndependentAccess, {})
   const temp = typeof state.data?.temp_password === 'string' ? state.data.temp_password : null
   const email = typeof state.data?.email === 'string' ? state.data.email : null
+  const verifyLink = typeof state.data?.verify_link === 'string' && state.data.verify_link.startsWith('http')
+    ? state.data.verify_link
+    : null
+  const verifyEmailed = state.data?.verify_emailed === true
 
   if (temp) {
     return (
       <div role="status" className="rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">
-        <p className="font-semibold">Account created ✓</p>
+        <p className="font-semibold">Account created ✓ — one step left: verify your email</p>
         <p className="mt-1">
           Email: <code>{email}</code>
           <br />
           One-time password: <code className="font-mono font-bold">{temp}</code>
         </p>
-        <p className="mt-1 text-xs">Write it down now — it is shown only once. Change it after your first sign-in.</p>
+        <p className="mt-1 text-xs">Write the password down now — it is shown only once. Change it after your first sign-in.</p>
+        <div className="mt-3 rounded-lg bg-white p-3 text-sm text-stone-700 ring-1 ring-stone-200">
+          <p className="font-semibold text-stone-800">Verify your email to activate the account</p>
+          <p className="mt-1 text-xs text-stone-500">
+            {verifyEmailed
+              ? 'We sent a confirmation email — open the link in it (check spam too).'
+              : 'Email delivery may not be available, so use this direct verification link:'}
+          </p>
+          {verifyLink ? (
+            <a
+              href={verifyLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-primary mt-2 inline-flex px-4 text-xs"
+            >
+              Verify my email now ↗
+            </a>
+          ) : (
+            <p className="mt-2 text-xs text-amber-700">
+              Could not prepare the verification link right now. Contact the platform administrator to confirm your
+              account.
+            </p>
+          )}
+          <p className="mt-2 text-xs text-stone-400">Sign-in stays locked until the email is verified.</p>
+        </div>
         <p className="mt-2">
           <Link href="/login" className="font-semibold underline">
             Go to sign in
@@ -311,6 +340,27 @@ export function InviteSignupForm({
         </p>
       ) : null}
       <SubmitButton>Create account</SubmitButton>
+    </form>
+  )
+}
+
+
+/** Resend-the-verification-email helper used on /verify-email. */
+export function VerificationResendForm() {
+  const [state, formAction] = useActionState<ActionState, FormData>(resendVerificationEmail, {})
+  return (
+    <form action={formAction} className="space-y-2">
+      <SubmitButton>Resend verification email</SubmitButton>
+      {state.error ? (
+        <p role="alert" className="text-sm font-medium text-rose-600">
+          {state.error}
+        </p>
+      ) : null}
+      {state.success ? (
+        <p role="status" className="text-sm font-medium text-emerald-700">
+          {state.success}
+        </p>
+      ) : null}
     </form>
   )
 }

@@ -311,6 +311,18 @@ export async function archiveCurriculumEntity(_prev: ActionState, formData: Form
 // Document ingestion: upload → extract → review → approve & index
 // ---------------------------------------------------------------------------
 
+/** Hard content check: a PDF must actually start with the %PDF- magic bytes. */
+function pdfMagicOk(buffer: Buffer): boolean {
+  return buffer.subarray(0, 5).toString('latin1') === '%PDF-'
+}
+
+/** Platform-wide document quota so uploads can never grow unbounded. */
+async function documentQuotaOk(admin: ReturnType<typeof createAdminClient>): Promise<boolean> {
+  const max = Number(process.env.MAX_DOCUMENT_COUNT || 300)
+  const { count } = await admin.from('documents').select('id', { count: 'exact', head: true })
+  return (count ?? 0) < max
+}
+
 export async function uploadDocument(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const profile = await requireRole('master_admin')
   const title = str(formData, 'title')
@@ -329,8 +341,12 @@ export async function uploadDocument(_prev: ActionState, formData: FormData): Pr
   }
 
   const admin = createAdminClient()
-  const path = `${crypto.randomUUID()}.pdf`
   const buffer = Buffer.from(await file.arrayBuffer())
+  if (!pdfMagicOk(buffer)) return fail('This file does not look like a valid PDF.')
+  if (!(await documentQuotaOk(admin))) {
+    return fail('Document storage quota reached — archive or delete old documents first.')
+  }
+  const path = `${crypto.randomUUID()}.pdf`
   const { error: upErr } = await admin.storage
     .from('documents')
     .upload(path, buffer, { contentType: 'application/pdf', upsert: false })
@@ -513,8 +529,12 @@ export async function uploadChapterPdf(_prev: ActionState, formData: FormData): 
     .maybeSingle()
   if (!chapter) return fail('Chapter not found.')
 
-  const path = `chapter/${crypto.randomUUID()}.pdf`
   const buffer = Buffer.from(await file.arrayBuffer())
+  if (!pdfMagicOk(buffer)) return fail('This file does not look like a valid PDF.')
+  if (!(await documentQuotaOk(admin))) {
+    return fail('Document storage quota reached — archive or delete old documents first.')
+  }
+  const path = `chapter/${crypto.randomUUID()}.pdf`
   const { error: upErr } = await admin.storage
     .from('documents')
     .upload(path, buffer, { contentType: 'application/pdf', upsert: false })

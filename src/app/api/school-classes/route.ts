@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { rateLimit } from '@/lib/ratelimit'
+import { clientIp } from '@/lib/request-ip'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,9 +17,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'invalid_code' }, { status: 400 })
   }
 
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown'
-  const { ok } = await rateLimit(`school-classes:${ip}`, 30, 300)
-  if (!ok) return NextResponse.json({ error: 'rate_limited' }, { status: 429 })
+  // Abuse limit per trusted platform IP (never a client-supplied value).
+  const ip = clientIp(req.headers)
+  const { ok } = await rateLimit(`school-classes:${ip}`, 30, 300, { failClosed: true })
+  if (!ok) return NextResponse.json({ error: 'Too many requests. Please try again shortly.' }, { status: 429 })
 
   const admin = createAdminClient()
   const { data: school } = await admin

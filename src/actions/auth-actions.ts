@@ -1,12 +1,45 @@
 'use server'
 
+import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { rateLimit } from '@/lib/ratelimit'
+import { clientIp } from '@/lib/request-ip'
 import { audit } from '@/lib/audit'
 import { bool, genTempPassword, optStr, str } from '@/lib/form'
 import type { ActionState } from '@/lib/types'
+
+/** Ask Supabase to (re)send the signup confirmation email. Best-effort. */
+async function sendSignupConfirmationEmail(email: string): Promise<boolean> {
+  try {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+    if (!url || !key) return false
+    const res = await fetch(`${url}/auth/v1/admin/resend`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key}`, apikey: key, 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'signup', email }),
+      signal: AbortSignal.timeout(8000)
+    })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
+/** Public origin for auth redirect targets (redirect_to is allow-list checked by Supabase). */
+async function publicOrigin(): Promise<string | null> {
+  try {
+    const h = await headers()
+    const host = h.get('x-forwarded-host') ?? h.get('host')
+    if (!host) return null
+    const proto = h.get('x-forwarded-proto') ?? 'https'
+    return `${proto}://${host}`
+  } catch {
+    return null
+  }
+}
 
 /**
  * Access request form (public). Students and teacher-candidates submit this;
@@ -41,8 +74,14 @@ export async function requestAccess(_prev: ActionState, formData: FormData): Pro
     }
   }
 
-  const { ok } = await rateLimit(`access_request:${email}`, 3, 3600)
-  if (!ok) return { error: 'Too many requests from this email. Please try again in an hour.' }
+  // Abuse limits: per email AND per trusted platform IP. Fail closed — when
+  // the limiter is unavailable, request submission is refused rather than
+  // opening an unlimited window.
+  const { ok: emailOk } = await rateLimit(`access_request:${email}`, 3, 3600, { failClosed: true })
+  if (!emailOk) return { error: 'Too many requests from this email. Please try again in an hour.' }
+  const ip = clientIp(await headers())
+  const { ok: ipOk } = await rateLimit(`access_request:ip:${ip}`, 10, 3600, { failClosed: true })
+  if (!ipOk) return { error: 'Too many requests from this network. Please try again in an hour.' }
 
   const admin = createAdminClient()
   const { data: school } = await admin
@@ -191,8 +230,13 @@ export async function requestIndependentAccess(_prev: ActionState, formData: For
     return { error: 'Name or email is too long.' }
   }
 
-  const { ok } = await rateLimit(`independent_request:${email}`, 3, 3600)
-  if (!ok) return { error: 'Too many requests from this email. Please try again in an hour.' }
+  // Abuse limits: per email AND per trusted platform IP (a single machine
+  // cannot mint unlimited accounts by rotating email addresses). Fail closed.
+  const { ok: emailOk } = await rateLimit(`independent_request:${email}`, 3, 3600, { failClosed: true })
+  if (!emailOk) return { error: 'Too many requests from this email. Please try again in an hour.' }
+  const ip = clientIp(await headers())
+  const { ok: ipOk } = await rateLimit(`independent_request:ip:${ip}`, 5, 3600, { failClosed: true })
+  if (!ipOk) return { error: 'Too many requests from this network. Please try again in an hour.' }
 
   const admin = createAdminClient()
   const { data: settings } = await admin.from('platform_settings').select('open_access_enabled, open_school_id').eq('id', 1).maybeSingle()
@@ -210,10 +254,13 @@ export async function requestIndependentAccess(_prev: ActionState, formData: For
   }
 
   const tempPassword = genTempPassword()
+  // email_confirm: FALSE — the account stays unusable until the email is
+  // verified (Supabase blocks sign-in for unconfirmed users). Verification
+  // happens through the confirmation link below/email.
   const { data: created, error: createErr } = await admin.auth.admin.createUser({
     email,
     password: tempPassword,
-    email_confirm: true,
+    email_confirm: false,
     user_metadata: { full_name: fullName }
   })
   if (createErr || !created?.user) {
@@ -246,11 +293,54 @@ export async function requestIndependentAccess(_prev: ActionState, formData: For
     schoolId: openSchool.id,
     action: 'auth.independent_created',
     entity: 'profiles',
-    entityId: created.user.id
+    entityId: created.user.id,
+    details: { verified: false }
   })
 
+  // Build a signup confirmation link. The email is attempted via Supabase
+  // (built-in sender, strict per-hour quota); the direct link is always shown
+  // as the reliable fallback because email delivery may not be configured.
+  let verifyLink: string | null = null
+  let emailed = false
+  try {
+    const origin = await publicOrigin()
+    const link = await admin.auth.admin.generateLink({
+      type: 'signup',
+      email,
+      password: tempPassword,
+      options: origin ? { redirectTo: `${origin}/login` } : undefined
+    })
+    verifyLink = link.data?.properties?.action_link ?? null
+  } catch {
+    verifyLink = null
+  }
+  if (verifyLink) emailed = await sendSignupConfirmationEmail(email)
+
   return {
-    success: 'Your independent study account is ready!',
-    data: { temp_password: tempPassword, email }
+    success: 'Account created — verify your email to activate it.',
+    data: { temp_password: tempPassword, email, verify_link: verifyLink, verify_emailed: emailed }
+  }
+}
+
+/**
+ * Resend the signup confirmation email for the signed-in (but unverified)
+ * user. Rate limited per user; failures return a friendly retry message.
+ */
+export async function resendVerificationEmail(_prev: ActionState, _formData: FormData): Promise<ActionState> {
+  const supabase = await createClient()
+  const {
+    data: { user }
+  } = await supabase.auth.getUser()
+  if (!user?.email) return { error: 'Please sign in first.' }
+  if (user.email_confirmed_at) return { success: 'Your email is already verified — you can sign in.' }
+
+  const { ok } = await rateLimit(`verify_resend:${user.id}`, 3, 3600, { failClosed: true })
+  if (!ok) return { error: 'Too many resend attempts. Please try again in an hour.' }
+
+  const sent = await sendSignupConfirmationEmail(user.email)
+  if (sent) return { success: 'Verification email sent. Check your inbox (and spam folder).' }
+  return {
+    error:
+      'Email delivery is not available right now. Your school office can confirm the account for you, or contact the platform administrator.'
   }
 }
