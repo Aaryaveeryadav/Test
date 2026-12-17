@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { requireRole } from '@/lib/auth'
+import { requireTeacherAssignment } from '@/lib/data'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { audit } from '@/lib/audit'
 import { num, optStr, str } from '@/lib/form'
@@ -360,4 +361,145 @@ export async function resolveFlag(_prev: ActionState, formData: FormData): Promi
     .eq('id', messageId)
   revalidatePath('/teacher/review')
   return { success: 'Flag resolved.' }
+}
+
+// ---------------------------------------------------------------------------
+// Roster management: teachers add or remove students in classes they teach.
+// Accounts the teacher creates get a one-time password to share in person.
+// ---------------------------------------------------------------------------
+
+function tempPassword(): string {
+  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789'
+  let s = ''
+  for (let i = 0; i < 5; i++) s += alphabet[Math.floor(Math.random() * alphabet.length)]
+  return `Kritin@${s}${Math.floor(Math.random() * 90 + 10)}`
+}
+
+export async function teacherAddStudent(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const profile = await requireRole('teacher')
+  const assignmentId = str(formData, 'assignment_id')
+  const fullName = str(formData, 'full_name').trim()
+  const email = str(formData, 'email').trim().toLowerCase()
+  const roll = (optStr(formData, 'roll_number') ?? '').trim()
+
+  if (fullName.length < 2) return { error: 'Please enter the student full name.' }
+  if (!email.includes('@') || email.length < 5) return { error: 'Please enter a valid email.' }
+
+  const assignment = await requireTeacherAssignment(profile, assignmentId)
+  if (!assignment) return { error: 'You are not assigned to this class.' }
+
+  const admin = createAdminClient()
+  const { data: existing } = await admin
+    .from('profiles')
+    .select('id, role, school_id')
+    .eq('email', email)
+    .maybeSingle()
+
+  let studentId: string
+  let oneTimePassword: string | null = null
+
+  if (!existing) {
+    oneTimePassword = tempPassword()
+    const { data: created, error: createErr } = await admin.auth.admin.createUser({
+      email,
+      password: oneTimePassword,
+      email_confirm: true,
+      user_metadata: { full_name: fullName }
+    })
+    if (createErr || !created?.user) {
+      const msg = createErr?.message ?? ''
+      if (msg.includes('already been registered') || msg.includes('already exists')) {
+        return { error: 'An account with this email already exists — the student should sign in instead.' }
+      }
+      return { error: 'Could not create the account. Please try again later.' }
+    }
+    const { error: profileErr } = await admin.from('profiles').insert({
+      id: created.user.id,
+      email,
+      full_name: fullName,
+      role: 'student',
+      school_id: assignment.schoolId,
+      roll_number: roll || null,
+      guardian_consent: false
+    })
+    if (profileErr) {
+      try {
+        await admin.auth.admin.deleteUser(created.user.id)
+      } catch {
+        /* ignore */
+      }
+      return { error: 'Could not finish setup. Please try again later.' }
+    }
+    studentId = created.user.id
+  } else {
+    if (existing.role !== 'student') return { error: 'That email belongs to a staff account.' }
+    if (existing.school_id !== assignment.schoolId) return { error: 'That student belongs to a different school.' }
+    studentId = existing.id
+  }
+
+  const { data: enr } = await admin
+    .from('enrollments')
+    .select('id, status')
+    .eq('student_id', studentId)
+    .eq('school_class_id', assignment.schoolClassId)
+    .maybeSingle()
+  if (enr) {
+    if (enr.status !== 'active') {
+      await admin.from('enrollments').update({ status: 'active' }).eq('id', enr.id)
+    }
+  } else {
+    await admin.from('enrollments').insert({
+      school_id: assignment.schoolId,
+      student_id: studentId,
+      school_class_id: assignment.schoolClassId,
+      status: 'active'
+    })
+  }
+
+  await audit({
+    actorId: profile.id,
+    schoolId: assignment.schoolId,
+    action: 'enrollments.teacher_upserted',
+    entity: 'enrollments',
+    entityId: studentId,
+    details: { assignment: assignmentId, email }
+  })
+  revalidatePath(`/teacher/class/${assignmentId}`)
+
+  const classLabel = `${assignment.className} ${assignment.section}`
+  return oneTimePassword
+    ? {
+        success: `${fullName} added to ${classLabel}. Share the one-time password below.`,
+        data: { temp_password: oneTimePassword, email }
+      }
+    : { success: `${fullName} is now enrolled in ${classLabel}.` }
+}
+
+export async function teacherRemoveStudent(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const profile = await requireRole('teacher')
+  const assignmentId = str(formData, 'assignment_id')
+  const studentId = str(formData, 'student_id')
+
+  const assignment = await requireTeacherAssignment(profile, assignmentId)
+  if (!assignment) return { error: 'You are not assigned to this class.' }
+
+  const admin = createAdminClient()
+  const { error } = await admin
+    .from('enrollments')
+    .update({ status: 'removed' })
+    .eq('student_id', studentId)
+    .eq('school_class_id', assignment.schoolClassId)
+    .eq('status', 'active')
+  if (error) return { error: 'Could not remove the student. Please try again.' }
+
+  await audit({
+    actorId: profile.id,
+    schoolId: assignment.schoolId,
+    action: 'enrollments.teacher_removed',
+    entity: 'enrollments',
+    entityId: studentId,
+    details: { assignment: assignmentId }
+  })
+  revalidatePath(`/teacher/class/${assignmentId}`)
+  return { success: 'Student removed from this class. Their past work is kept for records.' }
 }
