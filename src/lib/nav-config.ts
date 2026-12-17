@@ -64,7 +64,7 @@ export const NAV_GROUPS: Record<Role, NavGroup[]> = {
         { href: '/teacher/assignments', label: 'Assignments', icon: ClipboardCheck },
         { href: '/teacher/topics', label: 'Topic planning', icon: ListChecks },
         { href: '/teacher/notes', label: 'Notes & practice', icon: BookOpen },
-        { href: '/teacher/review', label: 'Review flags', icon: Scale }
+        { href: '/teacher/review', label: 'Review & labels', icon: Scale }
       ]
     }
   ],

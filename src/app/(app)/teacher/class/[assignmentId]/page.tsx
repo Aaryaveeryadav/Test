@@ -6,7 +6,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { attentionTopics, computeTopicProgress } from '@/lib/progress'
 import { BackLink, Card, CardTitle, EmptyState, MasteryBadge, PageHeader, ProgressBar, StatCard, Th, Td } from '@/components/ui'
 import { AddStudentForm, RemoveStudentButton } from '@/components/roster-forms'
-import { teacherAddStudent, teacherRemoveStudent } from '@/actions/teacher-actions'
+import { teacherAddStudent, teacherRemoveStudent, setTopicDeadline } from '@/actions/teacher-actions'
+import { ActionForm } from '@/components/action-form'
 import { formatDateTime, truncate } from '@/lib/utils'
 
 export const metadata = { title: 'Class dashboard' }
@@ -74,6 +75,19 @@ export default async function ClassDashboard({ params }: { params: Promise<{ ass
   const allTopics = chapters.flatMap((c) => c.topics.map((t) => ({ ...t, chapter: c.title })))
   const overrides = await getTopicOverrideMap(assignment.schoolClassId, assignment.subjectId)
   const attention = attentionTopics(allTopics, classProgress)
+
+  const { data: deadlineRows } = await admin
+    .from('topic_deadlines')
+    .select('topic_id, due_at')
+    .eq('school_class_id', assignment.schoolClassId)
+    .eq('subject_id', assignment.subjectId)
+  const deadlineMap = new Map((deadlineRows ?? []).map((d) => [d.topic_id, d.due_at]))
+  const toLocalInput = (iso: string | null) => {
+    if (!iso) return ''
+    const d = new Date(iso)
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+  }
 
   return (
     <>
@@ -178,6 +192,54 @@ export default async function ClassDashboard({ params }: { params: Promise<{ ass
           </p>
         </Card>
       </div>
+
+      <Card className="mt-6">
+        <CardTitle>Topic deadlines</CardTitle>
+        <p className="mb-3 text-xs text-slate-500">
+          Set a completion deadline for each topic — students see upcoming and overdue work on their learning path and
+          progress pages. Chapter tests unlock for a student only after every topic is mastered, so deadlines help pace
+          the chapter.
+        </p>
+        {allTopics.length === 0 ? (
+          <EmptyState title="No topics yet" />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[520px]">
+              <thead>
+                <tr>
+                  <Th>Topic</Th>
+                  <Th>Chapter</Th>
+                  <Th>Current deadline</Th>
+                  <Th>Set / update</Th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {allTopics.map((t) => (
+                  <tr key={t.id}>
+                    <Td className="font-medium">{truncate(t.title, 44)}</Td>
+                    <Td>{truncate(t.chapter, 24)}</Td>
+                    <Td>{deadlineMap.get(t.id) ? formatDateTime(deadlineMap.get(t.id)!) : <span className="text-slate-400">—</span>}</Td>
+                    <Td>
+                      <ActionForm action={setTopicDeadline} submitLabel="Save" className="flex items-center gap-2">
+                        <input type="hidden" name="assignment_id" value={assignment.id} />
+                        <input type="hidden" name="topic_id" value={t.id} />
+                        <input
+                          type="datetime-local"
+                          name="due_at"
+                          required
+                          defaultValue={toLocalInput(deadlineMap.get(t.id) ?? null)}
+                          className="input py-1.5 text-sm"
+                          aria-label={`Deadline for ${t.title}`}
+                        />
+                      </ActionForm>
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
 
       <Card className="mt-6">
         <CardTitle>Topic-level class results</CardTitle>

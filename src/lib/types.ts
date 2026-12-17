@@ -87,6 +87,8 @@ export interface ChatMessageRow {
   created_at: string
   /** Client-only flag: this reply came from the answer store, not the GPU. */
   from_store?: boolean
+  /** Teacher review attached to this answer (verdict + method label). */
+  review?: { verdict: string; label: string | null; correction?: string | null } | null
 }
 
 export interface ActionState {

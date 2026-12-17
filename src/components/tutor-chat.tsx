@@ -1,13 +1,14 @@
 'use client'
 
 import { useActionState, useEffect, useRef, useState } from 'react'
-import { Bot, Lightbulb, Loader2, Send } from 'lucide-react'
+import { Bot, CheckCircle2, Lightbulb, Loader2, Send } from 'lucide-react'
 import { Markdown } from '@/components/markdown'
 import { Diagram } from '@/components/diagram'
 import { Badge, DisclaimerNote, ScopeBar } from '@/components/ui'
 import { SubmitButton } from '@/components/action-form'
 import { flagMessage } from '@/actions/student-actions'
 import { parseDiagram } from '@/lib/ai/diagram-schema'
+import { QuizRunner, type QuizQuestionView, type QuizSubmitResult } from '@/components/quiz-runner'
 import { cn } from '@/lib/utils'
 import type { ChatListItem, ChatMessageRow } from '@/lib/types'
 
@@ -216,7 +217,7 @@ export function TutorChat({
           {messages.length === 0 ? (
             <div className="py-10 text-center text-sm text-slate-400">
               <Bot className="mx-auto mb-2 h-8 w-8 text-slate-300" />
-              <p>Ask a question from your syllabus — every answer gives you four different approaches and a diagram when it helps, from your school&apos;s approved material and the local AI model.</p>
+              <p>Ask a question from your syllabus — the tutor explains one approach at a time, checks that you understood it with a short quiz, and moves to the next approach only when you ask. All grounded in your school&apos;s approved material and the local AI model.</p>
               <p className="mt-1 text-xs">The tutor only helps with your enabled board, class and subject.</p>
             </div>
           ) : null}
@@ -358,13 +359,41 @@ function parseApproachSections(content: string): { head: string; approaches: { l
   return { head, approaches, tail }
 }
 
-function ApproachSections({ content, structuredCitations }: { content: string; structuredCitations: number }) {
+const REVIEW_LABEL_TEXT: Record<string, string> = {
+  board_aligned: 'Board-aligned',
+  competitive: 'Competitive-exam focused',
+  supplementary: 'Supplementary / outside the board'
+}
+
+/**
+ * One approach at a time. The tutor generates several approaches, but students
+ * see exactly one, confirm understanding ("Yes, quiz me" runs a short pop quiz
+ * whose result feeds their progress), and only then can pull the next one.
+ */
+function ApproachFlow({
+  content,
+  chatId,
+  review,
+  structuredCitations
+}: {
+  content: string
+  chatId: string
+  review: { verdict: string; label: string | null; correction?: string | null } | null
+  structuredCitations: number
+}) {
   const parsed = parseApproachSections(content)
+  const [idx, setIdx] = useState(0)
+  const [quizStage, setQuizStage] = useState<'idle' | 'loading' | 'active' | 'done'>('idle')
+  const [quiz, setQuiz] = useState<{ id: string; questions: QuizQuestionView[] } | null>(null)
+  const [result, setResult] = useState<QuizSubmitResult | null>(null)
+  const [threshold, setThreshold] = useState(70)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
   if (!parsed) return <Markdown>{content}</Markdown>
+
   let tail = parsed.tail
   if (tail) {
-    // drop the horizontal rule + inline citation lines when the structured
-    // References block already shows them (avoid duplication)
     let lines = tail.split('\n')
     if (structuredCitations > 0) {
       lines = lines.filter((l) => !/^\[\d+\]\s/.test(l.trim()) && l.trim() !== '---')
@@ -373,23 +402,180 @@ function ApproachSections({ content, structuredCitations }: { content: string; s
     }
     tail = lines.join('\n').trim()
   }
+
+  const approach = parsed.approaches[Math.min(idx, parsed.approaches.length - 1)]
+
+  async function quizMe() {
+    if (!chatId) return
+    setQuizStage('loading')
+    setError(null)
+    try {
+      const res = await fetch('/api/learning', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ command: 'quiz', kind: 'pop', chat_id: chatId })
+      })
+      const json = await res.json()
+      if (!res.ok) {
+        setError(String(json?.error ?? 'Could not prepare the quiz.'))
+        setQuizStage('idle')
+        return
+      }
+      setQuiz({ id: String(json.quiz_id), questions: (json.questions ?? []) as QuizQuestionView[] })
+      setThreshold(Number(json.threshold ?? 70))
+      setQuizStage('active')
+    } catch {
+      setError('Network problem — please try again.')
+      setQuizStage('idle')
+    }
+  }
+
+  async function submit(answers: { question_id: string; value: string }[]) {
+    if (!quiz) return
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/learning', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ command: 'submit', quiz_id: quiz.id, answers })
+      })
+      const json = await res.json()
+      if (!res.ok) {
+        setError(String(json?.error ?? 'Could not check the quiz.'))
+        return
+      }
+      const r = json as unknown as QuizSubmitResult & { threshold?: number }
+      setResult({ score: r.score, max_score: r.max_score, pct: r.pct, results: r.results })
+      if (typeof r.threshold === 'number') setThreshold(r.threshold)
+      setQuizStage('done')
+    } catch {
+      setError('Network problem — please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <div className="space-y-2">
       {parsed.head ? <Markdown>{parsed.head}</Markdown> : null}
-      {parsed.approaches.map((a, i) => (
-        <details key={i} open={i === 0} className="rounded-xl border border-slate-200 bg-white">
-          <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 px-3 py-2 [&::-webkit-details-marker]:hidden">
-            <span className="rounded-full bg-rose-600 px-2 py-0.5 text-xs font-bold text-white">
-              Approach {i + 1}
-            </span>
-            <span className="text-sm font-bold text-stone-800">{a.label}</span>
-            <span className="ml-auto text-xs font-semibold text-stone-500">{a.kind}</span>
-          </summary>
-          <div className="border-t border-slate-100 px-3 py-2 text-sm text-stone-700">
-            <Markdown>{a.body}</Markdown>
+
+      <div className="rounded-xl border border-slate-200 bg-white">
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+          <span className="rounded-full bg-rose-600 px-2 py-0.5 text-xs font-bold text-white">
+            Approach {idx + 1}
+          </span>
+          <span className="text-sm font-bold text-stone-800">{approach.label}</span>
+          <span className="text-xs font-semibold text-stone-500">{approach.kind}</span>
+          <span className="ml-auto text-xs text-slate-400">
+            {idx + 1}/{parsed.approaches.length}
+          </span>
+        </div>
+        <div className="border-t border-slate-100 px-3 py-2 text-sm text-stone-700">
+          <Markdown>{approach.body}</Markdown>
+        </div>
+      </div>
+
+      {review ? (
+        review.verdict === 'approved' ? (
+          <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
+            ✓ Teacher reviewed{review.label ? ` · ${REVIEW_LABEL_TEXT[review.label] ?? review.label}` : ''} — verified as correct for your class.
+          </p>
+        ) : review.verdict === 'corrected' ? (
+          <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <p className="font-semibold">⚠ Your teacher corrected this answer — read the correction:</p>
+            {review.correction ? <p className="mt-1">{review.correction}</p> : null}
           </div>
-        </details>
-      ))}
+        ) : (
+          <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">
+            ✕ Your teacher marked this answer wrong — check with your teacher or textbook instead.
+          </p>
+        )
+      ) : null}
+
+      {quizStage === 'idle' ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 p-3">
+          <span className="text-sm font-medium text-slate-600">Did you understand this approach?</span>
+          <button type="button" onClick={() => void quizMe()} className="btn-primary px-3 py-1.5 text-xs">
+            Yes — quiz me
+          </button>
+          {idx < parsed.approaches.length - 1 ? (
+            <button type="button" onClick={() => setIdx((i) => i + 1)} className="btn-secondary px-3 py-1.5 text-xs">
+              Not yet — show another approach
+            </button>
+          ) : (
+            <span className="text-xs text-slate-400">Ask a follow-up below, or rephrase the question.</span>
+          )}
+        </div>
+      ) : null}
+
+      {quizStage === 'loading' ? (
+        <div className="flex items-center gap-2 rounded-xl bg-slate-50 p-3 text-sm text-slate-500">
+          <Loader2 className="h-4 w-4 animate-spin" /> Preparing your pop quiz from this answer…
+        </div>
+      ) : null}
+
+      {quizStage === 'active' && quiz ? (
+        <div className="rounded-xl border border-slate-200 bg-white p-3">
+          <p className="mb-2 text-sm font-semibold text-slate-600">Pop quiz — based on this answer</p>
+          <QuizRunner questions={quiz.questions} result={result} submitting={busy} onSubmit={(a) => void submit(a)} />
+        </div>
+      ) : null}
+
+      {quizStage === 'done' && result ? (
+        <div
+          className={cn(
+            'rounded-xl p-3',
+            result.pct >= threshold ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900'
+          )}
+        >
+          {result.pct >= threshold ? (
+            <>
+              <p className="flex items-center gap-2 text-sm font-bold">
+                <CheckCircle2 className="h-4 w-4" /> Nicely done — {result.pct}% meets the mastery standard. Your progress is updated.
+              </p>
+              {idx < parsed.approaches.length - 1 ? (
+                <p className="mt-1 text-sm">Would you like to learn another approach to the same question?</p>
+              ) : (
+                <p className="mt-1 text-sm">That was the last approach for this question — ask a follow-up any time.</p>
+              )}
+            </>
+          ) : (
+            <p className="text-sm font-bold">
+              Scored {result.pct}% — below the {threshold}% mastery standard. Re-read the approach above or ask for it
+              to be explained differently, then try the quiz again.
+            </p>
+          )}
+        </div>
+      ) : null}
+
+      {quizStage !== 'done' ? (
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setIdx((i) => Math.max(0, i - 1))}
+            disabled={idx === 0}
+            className="btn-secondary px-3 py-1.5 text-xs disabled:opacity-40"
+          >
+            ← Previous approach
+          </button>
+          <button
+            type="button"
+            onClick={() => setIdx((i) => Math.min(parsed.approaches.length - 1, i + 1))}
+            disabled={idx >= parsed.approaches.length - 1}
+            className="btn-secondary px-3 py-1.5 text-xs disabled:opacity-40"
+          >
+            Show another approach →
+          </button>
+        </div>
+      ) : null}
+
+      {error ? (
+        <p role="alert" className="rounded-lg bg-rose-50 p-2 text-xs text-rose-700">
+          {error}
+        </p>
+      ) : null}
+
       {tail ? <Markdown>{tail}</Markdown> : null}
     </div>
   )
@@ -409,7 +595,12 @@ function AssistantMessage({ message }: { message: ChatMessageRow }) {
         {message.mode ? <Badge tone="slate">{message.mode}</Badge> : null}
       </div>
       {diagram ? <Diagram data={diagram} /> : null}
-      <ApproachSections content={message.content} structuredCitations={message.citations?.length ?? 0} />
+      <ApproachFlow
+        content={message.content}
+        chatId={message.chat_id}
+        review={message.review ?? null}
+        structuredCitations={message.citations?.length ?? 0}
+      />
       {message.concept ? (
         <p className="mt-2 text-xs text-rose-700">
           <Lightbulb className="mr-1 inline h-3 w-3" />
