@@ -51,7 +51,7 @@ export default async function AdminUsersPage({
 
       <Card>
         <CardTitle>Accounts ({users?.length ?? 0})</CardTitle>
-        <div className="overflow-x-auto">
+        <div className="table-wrap">
           <table className="w-full min-w-[640px]">
             <thead>
               <tr>

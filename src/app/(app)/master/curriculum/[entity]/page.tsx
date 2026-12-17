@@ -188,7 +188,7 @@ export default async function CurriculumEntityPage({
                 hint={def.parentKey && parent ? 'Add one with the form — the parent is preselected.' : 'Create the first one with the form.'}
               />
             ) : (
-              <div className="overflow-x-auto">
+              <div className="table-wrap">
                 <table className="w-full min-w-[560px]">
                   <thead>
                     <tr>

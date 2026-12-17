@@ -1,9 +1,10 @@
 import Link from 'next/link'
+import { ChevronRight } from 'lucide-react'
 import { requireRole } from '@/lib/auth'
 import { getStudentContext, getSchoolSettings, getTopicOverrideMap, getSubjectChapters } from '@/lib/data'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { LearningSession } from '@/components/topic-learner'
-import { Badge, Card, CardTitle, EmptyState, PageHeader } from '@/components/ui'
+import { Badge, Card, CardTitle, EmptyState, MetaChips, PageHeader } from '@/components/ui'
 
 export const metadata = { title: 'Learning path' }
 
@@ -206,13 +207,23 @@ export default async function LearnPage({
   ])
   const progressMap = new Map(((progressRes.data ?? []) as { topic_id: string; level: string; status: string }[]).map((p) => [p.topic_id, p]))
 
+  const anyStarted = [...progressMap.values()].length > 0
+
   return (
     <>
       <PageHeader
         title="Learning path"
         subtitle={`Pick any topic — the tutor teaches it in three levels (easy → medium → hard) with a short check after each level. A level needs ${settings.mastery_threshold}% to pass.`}
       />
-      {allChapters.map(({ subject, chapters, overrides }) => {
+      <MetaChips
+        className="mb-4"
+        items={[
+          ['Board', ctx.boardName],
+          ['Class', `${ctx.className} ${ctx.section}`],
+          ['Academic year', ctx.academicYear]
+        ]}
+      />
+      {allChapters.map(({ subject, chapters, overrides }, subjectIndex) => {
         const topicIds = chapters.flatMap((c) => c.topics.map((t) => t.id)).filter((id) => overrides.get(id) !== 'excluded')
         const masteredCount = topicIds.filter((id) => progressMap.get(id)?.status === 'mastered').length
         return (
@@ -237,56 +248,81 @@ export default async function LearnPage({
             {chapters.length === 0 ? (
               <p className="text-sm text-slate-500">No chapters yet for this subject.</p>
             ) : (
-              <div className="space-y-4">
-                {chapters.map((c) => {
+              <div className="space-y-2.5">
+                {chapters.map((c, chapterIndex) => {
                   const activeTopics = c.topics.filter((t) => overrides.get(t.id) !== 'excluded')
                   const allMastered = activeTopics.length > 0 && activeTopics.every((t) => progressMap.get(t.id)?.status === 'mastered')
+                  const chapterMastered = activeTopics.filter((t) => progressMap.get(t.id)?.status === 'mastered').length
+                  // Open chapters the student has already begun (or the very first
+                  // one overall); keep untouched chapters collapsed for scanning.
+                  const open = activeTopics.some((t) => progressMap.has(t.id)) || (!anyStarted && subjectIndex === 0 && chapterIndex === 0)
+                  const DOT: Record<string, string> = {
+                    mastered: 'bg-emerald-500',
+                    needs_review: 'bg-amber-500',
+                    learning: 'bg-rose-500'
+                  }
                   return (
-                    <div key={c.id}>
-                      <div className="mb-1 flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-bold text-slate-700">
+                    <details key={c.id} open={open} className="group rounded-xl border border-stone-200/80 bg-white">
+                      <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2.5 [&::-webkit-details-marker]:hidden">
+                        <ChevronRight
+                          className="h-4 w-4 shrink-0 text-stone-400 transition-transform group-open:rotate-90"
+                          aria-hidden="true"
+                        />
+                        <span className="min-w-0 flex-1 text-sm font-bold text-slate-700">
                           Ch {c.number}. {c.title}
-                        </p>
+                        </span>
                         {allMastered ? (
-                          <Link
-                            href={`/student/learn?chapter=${c.id}`}
-                            className="rounded-full bg-emerald-600 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-700"
-                          >
-                            Chapter test unlocked — take it →
-                          </Link>
+                          <Badge tone="green">Chapter complete</Badge>
                         ) : (
-                          <span className="text-xs text-slate-400">
+                          <span className="shrink-0 text-xs text-slate-400">
                             {activeTopics.length === 0
                               ? 'no topics yet'
-                              : `${activeTopics.filter((t) => progressMap.get(t.id)?.status === 'mastered').length}/${activeTopics.length} topics mastered — test unlocks at ${activeTopics.length}/${activeTopics.length}`}
+                              : `${chapterMastered}/${activeTopics.length} mastered`}
                           </span>
                         )}
+                      </summary>
+                      <div className="border-t border-stone-100 px-3 py-2.5">
+                        <ul className="space-y-1">
+                          {c.topics.map((t) => {
+                            const p = progressMap.get(t.id)
+                            const excluded = overrides.get(t.id) === 'excluded'
+                            const emphasized = overrides.get(t.id) === 'emphasized'
+                            const badge = p ? STATUS_BADGE[p.status] : null
+                            return (
+                              <li key={t.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-stone-100 px-3 py-1.5 text-sm">
+                                <span
+                                  aria-hidden="true"
+                                  className={`h-2 w-2 shrink-0 rounded-full ${p && DOT[p.status] ? DOT[p.status] : 'bg-stone-300'}`}
+                                />
+                                <span className="min-w-0 flex-1 text-slate-700">{t.title}</span>
+                                {excluded ? <Badge tone="rose">Not in syllabus</Badge> : null}
+                                {emphasized ? <Badge tone="amber">Emphasized</Badge> : null}
+                                {badge ? <Badge tone={badge.tone}>{badge.label}</Badge> : <Badge tone="slate">Not started</Badge>}
+                                {!excluded ? (
+                                  <Link href={`/student/learn?topic=${t.id}`} className="pill-soft">
+                                    {p ? 'Continue' : 'Learn'} →
+                                  </Link>
+                                ) : null}
+                              </li>
+                            )
+                          })}
+                        </ul>
+                        <div className="mt-2.5">
+                          {allMastered ? (
+                            <Link
+                              href={`/student/learn?chapter=${c.id}`}
+                              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-600 px-3 py-1 text-xs font-bold text-white transition-colors hover:bg-emerald-700"
+                            >
+                              Chapter test unlocked — take it →
+                            </Link>
+                          ) : (
+                            <p className="text-xs text-stone-400">
+                              Chapter test unlocks when all {activeTopics.length} topics are mastered.
+                            </p>
+                          )}
+                        </div>
                       </div>
-                      <ul className="space-y-1">
-                        {c.topics.map((t) => {
-                          const p = progressMap.get(t.id)
-                          const excluded = overrides.get(t.id) === 'excluded'
-                          const emphasized = overrides.get(t.id) === 'emphasized'
-                          const badge = p ? STATUS_BADGE[p.status] : null
-                          return (
-                            <li key={t.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-100 px-3 py-1.5 text-sm">
-                              <span className="min-w-0 flex-1 truncate text-slate-700">{t.title}</span>
-                              {excluded ? <Badge tone="rose">Not in syllabus</Badge> : null}
-                              {emphasized ? <Badge tone="amber">Emphasized</Badge> : null}
-                              {badge ? <Badge tone={badge.tone}>{badge.label}</Badge> : <Badge tone="slate">Not started</Badge>}
-                              {!excluded ? (
-                                <Link
-                                  href={`/student/learn?topic=${t.id}`}
-                                  className="rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white hover:bg-rose-700"
-                                >
-                                  {p ? 'Continue' : 'Learn'} →
-                                </Link>
-                              ) : null}
-                            </li>
-                          )
-                        })}
-                      </ul>
-                    </div>
+                    </details>
                   )
                 })}
               </div>

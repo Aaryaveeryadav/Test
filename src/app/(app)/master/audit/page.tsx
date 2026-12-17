@@ -23,7 +23,7 @@ export default async function MasterAuditPage() {
       <Card>
         <CardTitle>Events</CardTitle>
         {logs?.length ? (
-          <div className="overflow-x-auto">
+          <div className="table-wrap">
             <table className="w-full min-w-[680px]">
               <thead>
                 <tr>

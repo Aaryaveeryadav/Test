@@ -8,8 +8,8 @@ export function Card({ children, className }: { children: ReactNode; className?:
 
 export function CardTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
-    <div className="mb-3 flex items-center justify-between gap-3">
-      <h2 className="text-base font-bold text-slate-800">{children}</h2>
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <h2 className="card-title mb-0">{children}</h2>
       {right}
     </div>
   )
@@ -28,44 +28,93 @@ export function Badge({ children, tone = 'slate' }: { children: ReactNode; tone?
   return <span className={cn('badge', TONES[tone] ?? TONES.slate)}>{children}</span>
 }
 
+/**
+ * Single page-heading style: serif title, optional supporting line, optional
+ * meta chips (board / class / academic year…) and page-level actions.
+ */
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
   return (
     <div className="mb-6">
-      <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">{title}</h1>
-      {subtitle ? <p className="mt-1 text-sm text-slate-500">{subtitle}</p> : null}
-      {children ? <div className="mt-3">{children}</div> : null}
+      <h1 className="font-serif text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">{title}</h1>
+      {subtitle ? <p className="mt-1.5 max-w-3xl text-sm text-slate-500">{subtitle}</p> : null}
+      {children ? <div className="mt-4">{children}</div> : null}
     </div>
+  )
+}
+
+/** Small labelled context chips (board, class, academic year…). */
+export function MetaChips({ items, className }: { items: [string, string][]; className?: string }) {
+  return (
+    <ul className={cn('flex flex-wrap items-center gap-1.5', className)} aria-label="Study scope">
+      {items.map(([label, value]) => (
+        <li key={label} className="inline-flex max-w-full items-center gap-1 rounded-lg bg-white px-2 py-1 text-xs ring-1 ring-stone-200">
+          <span className="shrink-0 text-stone-400">{label}:</span>
+          <span className="min-w-0 truncate font-semibold text-stone-700" title={value}>
+            {value}
+          </span>
+        </li>
+      ))}
+    </ul>
   )
 }
 
 export function StatCard({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
     <div className="card">
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
-      <p className="mt-1 text-2xl font-bold text-slate-900">{value}</p>
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+      <p className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{value}</p>
       {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
     </div>
   )
 }
 
-export function EmptyState({ title, hint }: { title: string; hint?: string }) {
+/**
+ * Friendly empty state: explains what belongs here and (optionally) offers the
+ * relevant next step instead of leaving a blank area.
+ */
+export function EmptyState({
+  title,
+  hint,
+  icon,
+  action
+}: {
+  title: string
+  hint?: string
+  icon?: ReactNode
+  action?: { href: string; label: string }
+}) {
   return (
-    <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
-      <p className="font-medium text-slate-600">{title}</p>
-      {hint ? <p className="mt-1 text-sm text-slate-500">{hint}</p> : null}
+    <div className="rounded-2xl border border-dashed border-stone-300 bg-white/60 p-6 text-center sm:p-8">
+      {icon ? (
+        <span className="mx-auto mb-3 grid h-11 w-11 place-items-center rounded-full bg-blush-100 text-rose-500" aria-hidden="true">
+          {icon}
+        </span>
+      ) : null}
+      <p className="font-semibold text-stone-700">{title}</p>
+      {hint ? <p className="mx-auto mt-1 max-w-md text-sm text-slate-500">{hint}</p> : null}
+      {action ? (
+        <Link href={action.href} className="btn-secondary mt-4 inline-flex px-4">
+          {action.label}
+        </Link>
+      ) : null}
     </div>
   )
 }
 
+/**
+ * Progress bar — calm, single-accent: emerald once near-complete, rose while
+ * in progress, amber when just started. The % is always printed beside it so
+ * meaning never depends on colour alone.
+ */
 export function ProgressBar({ pct }: { pct: number | null }) {
   const v = pct ?? 0
-  const tone = v >= 80 ? 'bg-emerald-500' : v >= 50 ? 'bg-rose-500' : v >= 25 ? 'bg-amber-500' : 'bg-rose-500'
+  const tone = v >= 80 ? 'bg-emerald-500' : v >= 40 ? 'bg-rose-500' : 'bg-amber-500'
   return (
     <div className="flex items-center gap-2">
-      <div className="h-2 w-full min-w-[60px] overflow-hidden rounded-full bg-slate-200">
+      <div className="h-2 w-full min-w-[60px] overflow-hidden rounded-full bg-stone-200/80">
         <div className={cn('h-full rounded-full transition-all', tone)} style={{ width: `${Math.min(v, 100)}%` }} />
       </div>
-      <span className="w-10 text-right text-xs font-semibold text-slate-600">{pct === null ? '—' : `${pct}%`}</span>
+      <span className="w-10 shrink-0 text-right text-xs font-semibold text-slate-600">{pct === null ? '—' : `${pct}%`}</span>
     </div>
   )
 }
@@ -78,21 +127,16 @@ export function MasteryBadge({ pct }: { pct: number | null }) {
 /** Shows the exact study scope of the current session (school → chapter). */
 export function ScopeBar({ items }: { items: [string, string][] }) {
   return (
-    <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-2 text-xs">
-      <span className="mr-1 font-semibold text-slate-500">Studying:</span>
-      {items.map(([label, value]) => (
-        <span key={label} className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-0.5 shadow-sm">
-          <span className="text-slate-400">{label}:</span>
-          <span className="font-semibold text-slate-700">{value}</span>
-        </span>
-      ))}
-    </div>
+    <MetaChips
+      className="bg-slate-100 px-3 py-2 ring-0"
+      items={items}
+    />
   )
 }
 
 export function DisclaimerNote({ children }: { children?: ReactNode }) {
   return (
-    <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+    <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800">
       {children ??
         'AI answers can be wrong or incomplete. Always cross-check important facts with your textbook and teachers — answers are not guaranteed to be correct.'}
     </p>

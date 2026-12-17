@@ -109,7 +109,7 @@ export default async function DocumentsPage() {
           {(docs ?? []).length === 0 ? (
             <EmptyState title="No documents yet" hint="Upload the first approved material above." />
           ) : (
-            <div className="overflow-x-auto">
+            <div className="table-wrap">
               <table className="w-full min-w-[640px]">
                 <thead>
                   <tr>

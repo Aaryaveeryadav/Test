@@ -175,17 +175,17 @@ export default async function StudentDashboard() {
         subtitle={`${ctx.schoolName} · ${ctx.boardName} · ${ctx.className} ${ctx.section} · ${ctx.academicYear}`}
       />
 
-      <DailyTaskCard doneToday={doneToday} lang={lang} />
-
-      {/* ---- What should I do next? ---- */}
-      <section className="card mt-6 border-rose-200 bg-gradient-to-br from-blush-50 to-white">
-        <h2 className="font-serif text-2xl font-bold text-stone-900">What should I do next?</h2>
-        <p className="mt-1 text-xs text-stone-400">
+      {/* ---- Continue learning — the most prominent action on the page ---- */}
+      <section className="card mt-6 border-rose-200 bg-gradient-to-br from-blush-50 to-white" aria-labelledby="next-action-title">
+        <h2 id="next-action-title" className="font-serif text-2xl font-bold tracking-tight text-stone-900 sm:text-[28px]">
+          Continue learning
+        </h2>
+        <p className="mt-1 text-xs text-stone-500">
           One recommendation based on your recorded quizzes, practice and deadlines — always your choice.
         </p>
         {nextAction ? (
           <div className="mt-4 rounded-2xl border border-stone-200 bg-white p-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone={nextAction.kind === 'revise' ? 'amber' : nextAction.kind === 'chapter_test' ? 'green' : 'indigo'}>
@@ -199,8 +199,8 @@ export default async function StudentDashboard() {
                 <p className="text-sm text-stone-500">{nextAction.detail}</p>
                 <p className="mt-1 text-xs text-stone-400">Why this: {nextAction.reason}</p>
               </div>
-              <Link href={nextAction.href} className="btn-primary shrink-0 self-center">
-                <Sparkles className="mr-1.5 inline h-4 w-4" />
+              <Link href={nextAction.href} className="btn-primary shrink-0 px-5 py-2.5 sm:self-center">
+                <Sparkles className="h-4 w-4" />
                 {nextAction.cta}
               </Link>
             </div>
@@ -222,7 +222,7 @@ export default async function StudentDashboard() {
                     <span className="block text-xs text-stone-400">{r.reason}</span>
                   </span>
                   <span className="text-xs text-stone-400">≈ {r.estMinutes} min</span>
-                  <Link href={`/student/learn?topic=${r.topic.id}`} className="text-xs font-semibold text-rose-600 hover:underline">
+                  <Link href={`/student/learn?topic=${r.topic.id}`} className="pill-soft">
                     Review →
                   </Link>
                 </li>
@@ -231,6 +231,8 @@ export default async function StudentDashboard() {
           </div>
         ) : null}
       </section>
+
+      <DailyTaskCard doneToday={doneToday} lang={lang} />
 
       {/* ---- Streak + mistakes teaser ---- */}
       <div className="mt-6 grid gap-4 sm:grid-cols-2">

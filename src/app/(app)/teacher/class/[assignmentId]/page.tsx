@@ -262,7 +262,7 @@ export default async function ClassDashboard({ params }: { params: Promise<{ ass
         {allTopics.length === 0 ? (
           <EmptyState title="No topics yet" />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="table-wrap">
             <table className="w-full min-w-[520px]">
               <thead>
                 <tr>
@@ -302,7 +302,7 @@ export default async function ClassDashboard({ params }: { params: Promise<{ ass
 
       <Card className="mt-6">
         <CardTitle>Topic-level class results</CardTitle>
-        <div className="overflow-x-auto">
+        <div className="table-wrap">
           <table className="w-full min-w-[480px]">
             <thead>
               <tr>

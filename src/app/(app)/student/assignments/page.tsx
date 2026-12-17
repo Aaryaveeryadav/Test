@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { ClipboardList } from 'lucide-react'
 import { requireRole } from '@/lib/auth'
 import { getStudentContext } from '@/lib/data'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -36,9 +37,9 @@ export default async function StudentAssignments() {
             const subj = (a.subjects as unknown as { name: string } | null)?.name ?? ''
             const sub = (a.submissions as unknown as { id: string; status: string; score: number | null }[] | null)?.[0]
             return (
-              <Card key={a.id}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
+              <Card key={a.id} className="p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
                     <p className="font-semibold text-slate-800">
                       {a.title} <span className="text-sm font-normal text-slate-400">· {subj}</span>
                     </p>
@@ -63,7 +64,12 @@ export default async function StudentAssignments() {
           })}
         </div>
       ) : (
-        <EmptyState title="No assignments yet" hint="Your teachers will post assignments and quizzes here." />
+        <EmptyState
+          icon={<ClipboardList className="h-5 w-5" />}
+          title="No assignments yet"
+          hint="When your teachers post assignments or quizzes, they will appear here with the due date and your result. Meanwhile you can keep practising on your own."
+          action={{ href: '/student/practice', label: 'Practise questions meanwhile' }}
+        />
       )}
     </>
   )

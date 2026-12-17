@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { ChevronRight } from 'lucide-react'
 import { requireRole } from '@/lib/auth'
 import { getSubjectChapters, getTeacherAssignments, getTopicOverrideMap } from '@/lib/data'
 import { ActionForm } from '@/components/action-form'
@@ -71,49 +72,67 @@ export default async function TopicsPage({
       {chapters.length === 0 ? (
         <EmptyState title="No chapters in the master curriculum for this subject yet" />
       ) : (
-        <div className="space-y-4">
-          {chapters.map((c) => (
-            <Card key={c.id}>
-              <CardTitle>
-                Chapter {c.number}: {c.title}
-              </CardTitle>
-              {c.topics.length === 0 ? (
-                <p className="text-sm text-slate-500">No topics.</p>
-              ) : (
-                <ul className="space-y-2">
-                  {c.topics.map((t) => {
-                    const state = overrides.get(t.id)
-                    return (
-                      <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium text-slate-700">{t.title}</span>
-                          {state === 'emphasized' ? <Badge tone="amber">emphasized</Badge> : null}
-                          {state === 'excluded' ? <Badge tone="rose">excluded</Badge> : null}
-                          {state === 'included' ? <Badge tone="green">included</Badge> : null}
-                        </div>
-                        <div className="flex flex-wrap gap-1">
-                          {ACTIONS.map((act) => (
-                            <ActionForm
-                              key={act.state}
-                              action={setTopicOverride}
-                              submitLabel={act.label}
-                              className="inline"
-                            >
-                              <input type="hidden" name="school_class_id" value={current.schoolClassId} />
-                              <input type="hidden" name="subject_id" value={current.subjectId} />
-                              <input type="hidden" name="topic_id" value={t.id} />
-                              <input type="hidden" name="state" value={act.state} />
-                            </ActionForm>
-                          ))}
-                        </div>
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-            </Card>
-          ))}
-        </div>
+        <Card>
+          <CardTitle right={<Badge tone="slate">{chapters.length} chapters</Badge>}>Chapters &amp; topics</CardTitle>
+          <div className="space-y-2.5">
+            {chapters.map((c) => {
+              const flagged = c.topics.filter((t) => overrides.get(t.id) === 'emphasized').length
+              const excluded = c.topics.filter((t) => overrides.get(t.id) === 'excluded').length
+              return (
+                <details key={c.id} open={flagged > 0 || excluded > 0} className="group rounded-xl border border-stone-200/80">
+                  <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2.5 [&::-webkit-details-marker]:hidden">
+                    <ChevronRight
+                      className="h-4 w-4 shrink-0 text-stone-400 transition-transform group-open:rotate-90"
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1 text-sm font-bold text-slate-700">
+                      Chapter {c.number}: {c.title}
+                    </span>
+                    <span className="shrink-0 text-xs text-slate-400">
+                      {c.topics.length} topics{flagged ? ` · ${flagged} emphasized` : ''}{excluded ? ` · ${excluded} excluded` : ''}
+                    </span>
+                  </summary>
+                  <div className="border-t border-stone-100 px-3 py-2.5">
+                    {c.topics.length === 0 ? (
+                      <p className="text-sm text-slate-500">No topics.</p>
+                    ) : (
+                      <ul className="space-y-2">
+                        {c.topics.map((t) => {
+                          const state = overrides.get(t.id)
+                          return (
+                            <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-stone-100 p-2.5">
+                              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                <span className="min-w-0 text-sm font-medium text-slate-700">{t.title}</span>
+                                {state === 'emphasized' ? <Badge tone="amber">emphasized</Badge> : null}
+                                {state === 'excluded' ? <Badge tone="rose">excluded</Badge> : null}
+                                {state === 'included' ? <Badge tone="green">included</Badge> : null}
+                              </div>
+                              <div className="flex flex-wrap gap-1">
+                                {ACTIONS.map((act) => (
+                                  <ActionForm
+                                    key={act.state}
+                                    action={setTopicOverride}
+                                    submitLabel={act.label}
+                                    className="inline"
+                                  >
+                                    <input type="hidden" name="school_class_id" value={current.schoolClassId} />
+                                    <input type="hidden" name="subject_id" value={current.subjectId} />
+                                    <input type="hidden" name="topic_id" value={t.id} />
+                                    <input type="hidden" name="state" value={act.state} />
+                                  </ActionForm>
+                                ))}
+                              </div>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                </details>
+              )
+            })}
+          </div>
+        </Card>
       )}
 
       <p className="mt-4 text-sm text-slate-500">

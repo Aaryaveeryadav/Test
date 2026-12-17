@@ -24,7 +24,7 @@ export default async function AdminAuditPage() {
       <Card>
         <CardTitle>Recent events</CardTitle>
         {logs?.length ? (
-          <div className="overflow-x-auto">
+          <div className="table-wrap">
             <table className="w-full min-w-[560px]">
               <thead>
                 <tr>

@@ -161,7 +161,7 @@ export function TutorChat({
       </aside>
 
       {/* Chat area */}
-      <section className="flex min-h-[70vh] flex-col rounded-xl border border-slate-200 bg-white">
+      <section className="flex min-h-[70vh] min-w-0 flex-col rounded-xl border border-slate-200 bg-white">
         {/* Scope header — students always see the study scope of this session */}
         <div className="space-y-2 border-b p-3">
           <ScopeBar
@@ -249,7 +249,7 @@ export function TutorChat({
           ) : null}
           {messages.map((m) =>
             m.role === 'user' ? (
-              <div key={m.id} className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-rose-600 px-4 py-2.5 text-sm text-white sm:max-w-[75%]">
+              <div key={m.id} className="ml-auto max-w-[85%] break-words rounded-2xl rounded-br-sm bg-rose-600 px-4 py-2.5 text-sm leading-relaxed text-white sm:max-w-[75%]">
                 {m.content}
               </div>
             ) : (
@@ -611,7 +611,7 @@ function AssistantMessage({ message }: { message: ChatMessageRow }) {
   const diagram = message.diagram ? parseDiagram(message.diagram) : null
   const badge = CASE_BADGE[message.answer_case ?? ''] ?? null
   return (
-    <div className="max-w-full rounded-2xl rounded-tl-sm border border-slate-200 bg-slate-50 p-4">
+    <div className="min-w-0 max-w-full break-words rounded-2xl rounded-tl-sm border border-slate-200 bg-slate-50 p-4">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <Bot className="h-4 w-4 text-rose-600" />
         {badge ? <Badge tone={badge.tone}>{badge.text}</Badge> : <Badge tone="slate">Tutor</Badge>}

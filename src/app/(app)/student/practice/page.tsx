@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { ActionForm } from '@/components/action-form'
 import { Badge, Card, CardTitle, EmptyState, PageHeader } from '@/components/ui'
 import { saveAttempt } from '@/actions/student-actions'
+import { stripDemoSuffix } from '@/lib/utils'
 
 export const metadata = { title: 'Practice' }
 
@@ -93,7 +94,8 @@ export default async function PracticePage({
       {(pyqs?.length ?? 0) === 0 && (notes?.length ?? 0) === 0 ? (
         <EmptyState
           title="No practice questions here yet"
-          hint="Your teachers and the platform administrator add previous-year questions and practice sets. You can also ask the tutor for an exam-style question on any enabled topic."
+          hint="Your teachers and the platform administrator add previous-year questions and practice sets. Meanwhile, the learning path and level checks still work."
+          action={{ href: '/student/learn', label: 'Open the learning path' }}
         />
       ) : null}
 
@@ -106,12 +108,12 @@ export default async function PracticePage({
               const excluded = n.topic_id ? overrides.get(n.topic_id) === 'excluded' : false
               if (excluded) return null
               return (
-                <li key={n.id} className="rounded-lg border p-3">
+                <li key={n.id} className="rounded-xl border border-stone-200 bg-white p-3.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-slate-800">{n.title}</span>
                     {topic ? <Badge tone="indigo">{topic}</Badge> : null}
                   </div>
-                  <p className="mt-1 whitespace-pre-line text-sm text-slate-600">{n.body}</p>
+                  <p className="mt-1.5 whitespace-pre-line text-[15px] leading-relaxed text-slate-700">{n.body}</p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Link
                       href={`/student/tutor?subject=${subjectId}${n.chapter_id ? `&chapter=${n.chapter_id}` : ''}&q=${encodeURIComponent(n.body.slice(0, 400))}`}
@@ -150,7 +152,7 @@ export default async function PracticePage({
             {pyqs.map((q) => {
               const ch = q.chapters as unknown as { number: number; title: string } | null
               return (
-                <li key={q.id} className="rounded-lg border p-3">
+                <li key={q.id} className="rounded-xl border border-stone-200 bg-white p-3.5">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                     <Badge tone="amber">{q.year}</Badge>
                     {ch ? (
@@ -161,10 +163,10 @@ export default async function PracticePage({
                     {q.question_no ? <span>Q{q.question_no}</span> : null}
                     {q.marks ? <span>{q.marks} marks</span> : null}
                   </div>
-                  <p className="mt-2 text-sm font-medium text-slate-800">{q.question_text}</p>
+                  <p className="mt-2 text-[15px] font-medium leading-relaxed text-slate-800">{stripDemoSuffix(q.question_text)}</p>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <Link
-                      href={`/student/tutor?subject=${subjectId}${q.chapter_id ? `&chapter=${q.chapter_id}` : ''}&q=${encodeURIComponent(q.question_text.slice(0, 400))}`}
+                      href={`/student/tutor?subject=${subjectId}${q.chapter_id ? `&chapter=${q.chapter_id}` : ''}&q=${encodeURIComponent(stripDemoSuffix(q.question_text).slice(0, 400))}`}
                       className="text-sm font-semibold text-rose-600 hover:underline"
                     >
                       Solve every way →

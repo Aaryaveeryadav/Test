@@ -98,7 +98,8 @@ export function HelpAgent() {
         type="button"
         onClick={toggle}
         aria-label="Open the help companion"
-        className="fixed bottom-4 right-4 z-40 flex items-center gap-1.5 rounded-full bg-white px-3 py-2 text-xs font-bold text-rose-600 shadow-card ring-1 ring-rose-200 print:hidden"
+        aria-expanded={false}
+        className="fixed bottom-4 right-4 z-40 flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2.5 text-xs font-bold text-rose-600 shadow-card ring-1 ring-rose-200 transition-shadow hover:shadow-pop print:hidden"
       >
         <CircleHelp className="h-4 w-4" />
         Help
@@ -113,7 +114,8 @@ export function HelpAgent() {
           type="button"
           onClick={toggle}
           aria-label="Hide the help companion"
-          className="mb-1 flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold text-stone-500 shadow-card ring-1 ring-stone-200 hover:text-stone-700"
+          aria-expanded={true}
+          className="mb-1 flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1.5 text-xs font-semibold text-stone-500 shadow-card ring-1 ring-stone-200 transition-colors hover:text-stone-700"
         >
           <X className="h-3 w-3" />
           Hide help

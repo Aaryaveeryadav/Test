@@ -83,8 +83,8 @@ export function TopBar({
 
   return (
     <div className="sticky top-0 z-20 hidden border-b border-stone-200/70 bg-cream/90 backdrop-blur md:block">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-6">
-        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm">
+      <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1.5 md:px-6">
+        <nav aria-label="Breadcrumb" className="order-1 flex min-w-0 items-center gap-1.5 text-sm">
           <Link href={`/${root}`} className="font-medium text-stone-500 hover:text-stone-800">
             Home
           </Link>
@@ -98,27 +98,29 @@ export function TopBar({
           ) : null}
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="order-2 flex min-w-0 flex-wrap items-center gap-2">
           {isStudent && subjects && subjects.length > 0 ? (
             <>
               {boardName ? (
-                <span className="scope-select" title="Board">
+                <span className="scope-select max-w-[10rem] sm:max-w-[13rem]" title={boardName}>
                   <span className="scope-label">Board</span>
-                  <span className="scope-value">{boardName}</span>
+                  <span className="scope-value" title={boardName}>
+                    {boardName}
+                  </span>
                 </span>
               ) : null}
               {grade ? (
-                <span className="scope-select" title="Class">
+                <span className="scope-select shrink-0" title="Class">
                   <span className="scope-label">Class</span>
                   <span className="scope-value">{grade}</span>
                 </span>
               ) : null}
-              <label className="scope-select">
+              <label className="scope-select max-w-[11rem]">
                 <span className="scope-label">Subject</span>
                 <select
                   value={currentSubjectId ?? ''}
                   onChange={(e) => changeSubject(e.target.value)}
-                  className="cursor-pointer bg-transparent pr-1 font-semibold text-stone-800 focus:outline-none"
+                  className="min-w-0 max-w-[8.5rem] cursor-pointer truncate bg-transparent pr-1 font-semibold text-stone-800 focus:outline-none"
                   aria-label="Choose subject"
                 >
                   {subjects.map((s) => (
@@ -136,11 +138,11 @@ export function TopBar({
               type="button"
               onClick={() => router.push(currentSubjectId ? `/student/tutor?subject=${currentSubjectId}` : '/student/tutor')}
               title="Ctrl/Cmd + K"
-              className="flex items-center gap-1.5 rounded-xl border border-stone-200/80 bg-white py-1.5 pl-3 pr-2.5 text-sm font-semibold text-stone-700 shadow-card transition-all hover:shadow-pop hover:text-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+              className="flex shrink-0 items-center gap-1.5 rounded-xl border border-stone-200/80 bg-white py-1.5 pl-3 pr-2.5 text-sm font-semibold text-stone-700 shadow-card transition-all hover:text-rose-700 hover:shadow-pop focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
             >
               <Sparkles className="h-4 w-4 text-rose-600" aria-hidden="true" />
               {t(lang, 'show_ways')}
-              <kbd className="rounded-md border border-stone-200 bg-stone-50 px-1.5 py-0.5 text-[10px] font-bold text-stone-400">
+              <kbd className="hidden rounded-md border border-stone-200 bg-stone-50 px-1.5 py-0.5 text-[10px] font-bold text-stone-400 xl:inline">
                 Ctrl K
               </kbd>
             </button>

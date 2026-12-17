@@ -1,10 +1,11 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { ChevronRight } from 'lucide-react'
 import { requireRole } from '@/lib/auth'
 import { getStudentContext, getSubjectChapters, getTopicOverrideMap } from '@/lib/data'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { computeTopicProgress } from '@/lib/progress'
-import { Badge, Card, CardTitle, EmptyState, PageHeader, ProgressBar } from '@/components/ui'
+import { Badge, EmptyState, PageHeader, ProgressBar } from '@/components/ui'
 
 export const metadata = { title: 'Subject' }
 
@@ -37,15 +38,16 @@ export default async function SubjectPage({ params }: { params: Promise<{ subjec
 
   return (
     <>
-      <PageHeader
-        title={subject.name}
-        subtitle={`${ctx.boardName} · Class ${ctx.grade} · ${ctx.subjects.length} subjects enabled for you`}
-      >
-        <div className="flex flex-wrap gap-2">
+      <PageHeader title={subject.name}>
+        {/* Scope shown once, right under the title — board · class · academic year */}
+        <p className="mt-1 text-sm text-slate-500">
+          {ctx.boardName} · Class {ctx.grade} · {ctx.academicYear}
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2">
           <Link href={`/student/tutor?subject=${subjectId}`} className="btn-primary">
             Ask the tutor
           </Link>
-          <Link href="/student/learn" className="btn-primary">
+          <Link href="/student/learn" className="btn-secondary">
             Learn a topic
           </Link>
           <Link href={`/student/learn?subject=${subjectId}`} className="btn-secondary">
@@ -67,51 +69,60 @@ export default async function SubjectPage({ params }: { params: Promise<{ subjec
       {chapters.length === 0 ? (
         <EmptyState title="No chapters yet" hint="The platform administrator has not added chapters for this subject." />
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-2.5">
           {chapters.map((c) => {
+            const started = c.topics.filter((t) => overrides.get(t.id) !== 'excluded' && progress[t.id]?.pct != null).length
+            const open = started > 0 || c.topics.length === 0
             return (
-              <Card key={c.id}>
-                <CardTitle
-                  right={
+              <details key={c.id} open={open} className="group rounded-xl border border-stone-200/80 bg-white">
+                <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2.5 [&::-webkit-details-marker]:hidden">
+                  <ChevronRight
+                    className="h-4 w-4 shrink-0 text-stone-400 transition-transform group-open:rotate-90"
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 flex-1 text-sm font-bold text-slate-700">
+                    Chapter {c.number}: {c.title}
+                  </span>
+                  <span className="shrink-0 text-xs text-slate-400">
+                    {started}/{c.topics.length} started
+                  </span>
+                </summary>
+                <div className="border-t border-stone-100 px-3 pb-3 pt-2.5">
+                  {c.topics.length === 0 ? (
+                    <p className="text-sm text-slate-500">No topics listed for this chapter yet.</p>
+                  ) : (
+                    <ul className="space-y-1.5">
+                      {c.topics.map((t) => {
+                        const state = overrides.get(t.id)
+                        const p = progress[t.id]?.pct ?? null
+                        return (
+                          <li key={t.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-stone-100 px-3 py-2">
+                            <span className="min-w-0 flex-1 text-sm font-medium text-slate-700">{t.title}</span>
+                            {state === 'emphasized' ? <Badge tone="amber">Teacher: emphasized</Badge> : null}
+                            {state === 'excluded' ? <Badge tone="rose">Not in syllabus</Badge> : null}
+                            <div className="w-40 min-w-[10rem]">
+                              <ProgressBar pct={state === 'excluded' ? null : p} />
+                            </div>
+                            {state !== 'excluded' ? (
+                              <Link href={`/student/learn?topic=${t.id}`} className="pill-soft">
+                                Learn →
+                              </Link>
+                            ) : null}
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                  <div className="mt-3 border-t border-stone-100 pt-2.5">
                     <Link
                       href={`/student/tutor?subject=${subjectId}&chapter=${c.id}`}
                       className="text-sm font-semibold text-rose-600 hover:underline"
                     >
                       Ask about this chapter →
                     </Link>
-                  }
-                >
-                  Chapter {c.number}: {c.title}
-                </CardTitle>
-                {c.topics.length === 0 ? (
-                  <p className="text-sm text-slate-500">No topics listed for this chapter yet.</p>
-                ) : (
-                  <ul className="space-y-2">
-                    {c.topics.map((t) => {
-                      const state = overrides.get(t.id)
-                      const p = progress[t.id]?.pct ?? null
-                      return (
-                        <li key={t.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-100 px-3 py-2">
-                          <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-700">{t.title}</span>
-                          {state === 'emphasized' ? <Badge tone="amber">Teacher: emphasized</Badge> : null}
-                          {state === 'excluded' ? <Badge tone="rose">Not in syllabus</Badge> : null}
-                          <div className="w-40">
-                            <ProgressBar pct={state === 'excluded' ? null : p} />
-                          </div>
-                          {state !== 'excluded' ? (
-                            <Link
-                              href={`/student/learn?topic=${t.id}`}
-                              className="rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white hover:bg-rose-700"
-                            >
-                              Learn →
-                            </Link>
-                          ) : null}
-                        </li>
-                      )
-                    })}
-                  </ul>
-                )}
-              </Card>
+                  </div>
+                </div>
+              </details>
             )
           })}
         </div>

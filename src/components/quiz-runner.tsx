@@ -51,8 +51,23 @@ export function QuizRunner({
   return (
     <div className="space-y-4">
       {result ? (
-        <div className={cn('rounded-xl p-4 text-sm font-semibold', result.pct >= 70 ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900')}>
-          Score: {result.score}/{result.max_score} ({result.pct}%)
+        <div
+          className={cn(
+            'flex flex-wrap items-center gap-2 rounded-xl p-4 text-sm font-semibold',
+            result.pct >= 70 ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'
+          )}
+        >
+          {result.pct >= 70 ? (
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />
+          ) : (
+            <XCircle className="h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
+          )}
+          <span>
+            Score: {result.score}/{result.max_score} ({result.pct}%)
+          </span>
+          <span className="text-xs font-medium">
+            {result.pct >= 70 ? '— mastery standard met' : '— read the explanations below and try again'}
+          </span>
         </div>
       ) : null}
 
@@ -60,34 +75,40 @@ export function QuizRunner({
         {questions.map((q, qi) => {
           const r = resultById.get(q.id)
           return (
-            <li key={q.id} className="rounded-xl border border-slate-200 bg-white p-3">
-              <p className="text-sm font-semibold text-stone-800">
-                {qi + 1}. {q.prompt}
+            <li key={q.id} className="rounded-xl border border-slate-200 bg-white p-3.5">
+              <p className="text-[15px] font-semibold leading-relaxed text-stone-800">
+                <span className="mr-1.5 text-rose-600">{qi + 1}.</span>
+                {q.prompt}
               </p>
               {q.options && !result ? (
-                <div className="mt-2 space-y-1.5" role="radiogroup" aria-label={`Question ${qi + 1} options`}>
+                <div className="mt-2.5 space-y-1.5" role="radiogroup" aria-label={`Question ${qi + 1} options`}>
                   {q.options.map((opt, oi) => (
-                    <label key={oi} className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-100 px-3 py-1.5 text-sm hover:bg-slate-50">
+                    <label
+                      key={oi}
+                      className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm transition-colors hover:border-stone-300 hover:bg-slate-50 has-[:checked]:border-rose-300 has-[:checked]:bg-blush-50"
+                    >
                       <input
                         type="radio"
                         name={`q_${q.id}`}
                         value={String(oi)}
                         checked={answers[q.id] === String(oi)}
                         onChange={() => setAnswers((a) => ({ ...a, [q.id]: String(oi) }))}
+                        className="h-4 w-4 accent-rose-600"
                       />
-                      <span>{opt}</span>
+                      <span className="min-w-0">{opt}</span>
                     </label>
                   ))}
                 </div>
               ) : q.options && result && r ? (
-                <p className="mt-2 flex items-center gap-2 text-sm">
+                <p className="mt-2.5 flex flex-wrap items-center gap-2 text-sm">
                   {r.correct ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
                   ) : (
-                    <XCircle className="h-4 w-4 shrink-0 text-rose-600" />
+                    <XCircle className="h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
                   )}
-                  <span className={r.correct ? 'text-emerald-700' : 'text-rose-700'}>
-                    Your answer: {q.options[Number(r.given)] ?? '—'}{r.correct ? ' ✓' : ` — expected: ${r.expected}`}
+                  <span className={cn('min-w-0', r.correct ? 'text-emerald-700' : 'text-rose-700')}>
+                    Your answer: {q.options[Number(r.given)] ?? '—'}
+                    {r.correct ? ' ✓' : ` — expected: ${r.expected}`}
                   </span>
                 </p>
               ) : !q.options && !result ? (
@@ -96,24 +117,28 @@ export function QuizRunner({
                   rows={2}
                   value={answers[q.id] ?? ''}
                   onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value }))}
-                  className="input mt-2 text-sm"
+                  className="input mt-2.5 text-sm"
                   placeholder="Answer in one or two sentences…"
                 />
               ) : r ? (
-                <div className="mt-2 text-sm">
-                  <p className={cn('flex items-center gap-2', r.correct ? 'text-emerald-700' : 'text-rose-700')}>
-                    {r.correct ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
-                    Your answer: {r.given || '—'}
+                <div className="mt-2.5 text-sm">
+                  <p className={cn('flex items-start gap-2', r.correct ? 'text-emerald-700' : 'text-rose-700')}>
+                    {r.correct ? (
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <XCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    )}
+                    <span className="min-w-0">Your answer: {r.given || '—'}</span>
                   </p>
                   {!r.correct && r.expected ? (
-                    <p className="mt-1 text-xs text-slate-600">
+                    <p className="mt-1.5 text-xs text-slate-600">
                       Expected: <span className="font-semibold">{r.expected}</span>
                     </p>
                   ) : null}
                 </div>
               ) : null}
               {result && r?.explanation ? (
-                <p className="mt-2 rounded-lg bg-slate-50 p-2 text-xs text-slate-600">{r.explanation}</p>
+                <p className="mt-2.5 rounded-lg bg-slate-50 p-2.5 text-xs leading-relaxed text-slate-600">{r.explanation}</p>
               ) : null}
             </li>
           )
@@ -121,18 +146,22 @@ export function QuizRunner({
       </ol>
 
       {!result ? (
-        <button
-          type="button"
-          onClick={() =>
-            onSubmit(questions.map((q) => ({ question_id: q.id, value: answers[q.id] ?? '' })))
-          }
-          disabled={submitting || answered < questions.length}
-          className="btn-primary px-4"
-          title={answered < questions.length ? 'Answer every question first' : undefined}
-        >
-          {submitting ? 'Checking…' : submitLabel}
-          {answered < questions.length ? ` (${answered}/${questions.length} answered)` : ''}
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() =>
+              onSubmit(questions.map((q) => ({ question_id: q.id, value: answers[q.id] ?? '' })))
+            }
+            disabled={submitting || answered < questions.length}
+            className="btn-primary px-4"
+            title={answered < questions.length ? 'Answer every question first' : undefined}
+          >
+            {submitting ? 'Checking…' : submitLabel}
+          </button>
+          <span className="text-xs font-medium text-slate-400">
+            {answered}/{questions.length} answered
+          </span>
+        </div>
       ) : null}
     </div>
   )
