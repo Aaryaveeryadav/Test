@@ -23,6 +23,8 @@ export interface Profile {
   status: 'active' | 'inactive'
   roll_number: string | null
   guardian_consent: boolean
+  /** True for open-access learners who do not belong to a school. */
+  independent?: boolean
   created_at?: string
 }
 

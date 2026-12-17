@@ -597,3 +597,32 @@ export async function uploadChapterPdf(_prev: ActionState, formData: FormData): 
       'Approve & index the PDF under Books & documents so the tutor can cite it.'
   }
 }
+
+// ---------------------------------------------------------------------------
+// Platform settings (master administrator): independent / open-access section.
+// ---------------------------------------------------------------------------
+
+export async function setOpenAccess(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireRole('master_admin')
+  const enabled = str(formData, 'enabled') === '1'
+  const admin = createAdminClient()
+  const { data: settings } = await admin.from('platform_settings').select('id, open_access_enabled').eq('id', 1).maybeSingle()
+  if (!settings) return fail('Platform settings are missing — run the migration.')
+  if (settings.open_access_enabled === enabled) {
+    return fail(enabled ? 'Open access is already on.' : 'Open access is already off.')
+  }
+  const { error } = await admin
+    .from('platform_settings')
+    .update({ open_access_enabled: enabled, updated_at: new Date().toISOString() })
+    .eq('id', 1)
+  if (error) return fail('Could not update the platform setting.')
+  await audit({
+    action: 'platform.open_access',
+    entity: 'platform_settings',
+    entityId: '1',
+    details: { enabled }
+  })
+  revalidatePath('/master')
+  revalidatePath('/signup')
+  return { success: enabled ? 'Open access enabled — independent learners can sign up.' : 'Open access disabled — new independent signups are blocked (existing accounts keep working).' }
+}

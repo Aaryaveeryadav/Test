@@ -32,6 +32,57 @@ export const getStudentContext = cache(async function getStudentContext(
 ): Promise<StudentContext | null> {
   const admin = createAdminClient()
 
+  // Independent (open-access) learners have no enrollment. Their study context
+  // comes from the platform's open school — its first active class section and
+  // the subjects offered there. Switching open access off hides the section.
+  if (profile.independent) {
+    const { data: settings } = await admin
+      .from('platform_settings')
+      .select('open_access_enabled, open_school_id')
+      .eq('id', 1)
+      .maybeSingle()
+    if (!settings?.open_access_enabled || !settings.open_school_id) return null
+    const { data: openClasses } = await admin
+      .from('school_classes')
+      .select(
+        `id, section, academic_year, school_id,
+         schools(name, status),
+         classes(id, grade, label, boards(name)),
+         class_subjects(subjects(id, name, code, status))`
+      )
+      .eq('school_id', settings.open_school_id)
+      .eq('status', 'active')
+      .order('created_at')
+      .limit(1)
+    const sc = (openClasses ?? [])[0] as unknown as
+      | {
+          id: string
+          section: string
+          academic_year: string
+          school_id: string
+          schools: { name: string; status: string }
+          classes: { id: string; grade: number; label: string | null; boards: { name: string } | null }
+          class_subjects: { subjects: { id: string; name: string; code: string; status: string } | null }[] | null
+        }
+      | undefined
+    if (!sc || sc.schools.status !== 'active') return null
+    const subjects = (sc.class_subjects ?? [])
+      .map((row) => row.subjects)
+      .filter((s): s is { id: string; name: string; code: string; status: string } => Boolean(s && s.status === 'active'))
+      .sort((a, b) => a.name.localeCompare(b.name))
+    return {
+      schoolId: sc.school_id,
+      schoolName: 'Open study',
+      boardName: sc.classes.boards?.name ?? '—',
+      grade: sc.classes.grade,
+      schoolClassId: sc.id,
+      className: sc.classes.label ?? `Class ${sc.classes.grade}`,
+      section: sc.section,
+      academicYear: sc.academic_year,
+      subjects
+    }
+  }
+
   // Legacy path (two round trips): used as a self-healing fallback if the
   // single-query embedded shape below ever fails.
   const legacy = async (): Promise<StudentContext | null> => {
@@ -236,13 +287,20 @@ export async function getTopicOverrideMap(
   return new Map((data ?? []).map((row) => [row.topic_id, row.state]))
 }
 
-export async function getSchoolSettings(schoolId: string): Promise<{ ranking_enabled: boolean; retention_days: number }> {
+export interface SchoolSettings {
+  retention_days: number
+  mastery_threshold: number
+  quiz_question_count: number
+}
+
+export async function getSchoolSettings(schoolId: string): Promise<SchoolSettings> {
   const admin = createAdminClient()
   const { data } = await admin.from('schools').select('settings').eq('id', schoolId).maybeSingle()
   const s = (data?.settings ?? {}) as Record<string, unknown>
   return {
-    ranking_enabled: Boolean(s.ranking_enabled),
-    retention_days: typeof s.retention_days === 'number' ? s.retention_days : 90
+    retention_days: typeof s.retention_days === 'number' ? s.retention_days : 90,
+    mastery_threshold: typeof s.mastery_threshold === 'number' ? s.mastery_threshold : 70,
+    quiz_question_count: typeof s.quiz_question_count === 'number' ? s.quiz_question_count : 3
   }
 }
 

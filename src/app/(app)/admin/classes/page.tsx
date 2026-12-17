@@ -10,12 +10,12 @@ export default async function AdminClassesPage() {
   const profile = await requireRole('school_admin')
   const admin = createAdminClient()
 
-  const [{ data: school }, { data: sections }, { data: teachers }, { data: students }] = await Promise.all([
+  const [{ data: school }, { data: sections }, { data: teachers }, { data: students }, { data: branches }] = await Promise.all([
     admin.from('schools').select('board_id').eq('id', profile.school_id).maybeSingle(),
     admin
       .from('school_classes')
       .select(
-        `id, section, academic_year, status,
+        `id, section, academic_year, status, branch_id, branches(name),
          classes(id, grade, label),
          class_subjects(id, subjects(id, name, code)),
          enrollments(count),
@@ -24,8 +24,14 @@ export default async function AdminClassesPage() {
       .eq('school_id', profile.school_id)
       .order('created_at'),
     admin.from('profiles').select('id, full_name').eq('school_id', profile.school_id).eq('role', 'teacher').eq('status', 'active'),
-    admin.from('profiles').select('id, full_name, roll_number').eq('school_id', profile.school_id).eq('role', 'student').eq('status', 'active')
+    admin.from('profiles').select('id, full_name, roll_number').eq('school_id', profile.school_id).eq('role', 'student').eq('status', 'active'),
+    admin.from('branches').select('id, name, status').eq('school_id', profile.school_id).order('created_at')
   ])
+  const activeBranches = (branches ?? []).filter((b) => b.status === 'active')
+  const branchNameOf = (id: string | null) => {
+    if (!id) return null
+    return (branches ?? []).find((b) => b.id === id)?.name ?? null
+  }
 
   // Curriculum classes the school can offer — across ALL boards. A school can
   // run multiple boards (branches); the board is chosen per class section, and
@@ -75,11 +81,24 @@ export default async function AdminClassesPage() {
         <Card>
           <CardTitle>Create class section</CardTitle>
           <p className="mb-3 text-xs text-slate-500">
-            Pick the board first — each section follows exactly one board. A school can run several boards (for
-            example one per branch), and each section keeps its own board, subjects and teachers.
+            Pick the branch, then the board &amp; class — each section follows exactly one board for the academic year.
+            Different branches (or sections) may use different boards. Manage branches under the Branches tab.
           </p>
           <ActionForm action={upsertSchoolClass} submitLabel="Create section">
             <div className="space-y-3">
+              <div>
+                <label className="label" htmlFor="branch_id">
+                  Branch
+                </label>
+                <select id="branch_id" name="branch_id" className="input" required>
+                  {activeBranches.length === 0 ? <option value="">Create a branch first</option> : null}
+                  {activeBranches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div>
                 <label className="label" htmlFor="class_id">
                   Board &amp; class
@@ -137,7 +156,7 @@ export default async function AdminClassesPage() {
                 <select id="enroll_class" name="school_class_id" className="input" required>
                   {(sections ?? []).map((sc) => (
                     <option key={sc.id} value={sc.id}>
-                      {(sc.classes as unknown as { grade: number; label: string | null } | null)?.label ?? 'Class'} · Section {sc.section} ({sc.academic_year})
+                      {branchNameOf((sc as unknown as { branch_id: string | null }).branch_id) ?? ''} {sc.section === '' ? '' : `· Section ${sc.section}`} — {(sc.classes as unknown as { grade: number; label: string | null } | null)?.label ?? 'Class'} ({sc.academic_year})
                     </option>
                   ))}
                 </select>
@@ -169,7 +188,7 @@ export default async function AdminClassesPage() {
                 <select id="assign_class" name="school_class_id" className="input" required>
                   {(sections ?? []).map((sc) => (
                     <option key={sc.id} value={sc.id}>
-                      {(sc.classes as unknown as { grade: number; label: string | null } | null)?.label ?? 'Class'} · Section {sc.section}
+                      {branchNameOf((sc as unknown as { branch_id: string | null }).branch_id) ?? ''} · Section {sc.section} — {(sc.classes as unknown as { grade: number; label: string | null } | null)?.label ?? 'Class'}
                     </option>
                   ))}
                 </select>
@@ -210,6 +229,7 @@ export default async function AdminClassesPage() {
                 <div key={sc.id} className="rounded-lg border p-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-slate-800">
+                      {branchNameOf((sc as unknown as { branch_id: string | null }).branch_id) ? `${branchNameOf((sc as unknown as { branch_id: string | null }).branch_id)} — ` : ''}
                       {cls?.label ?? 'Class'} · Section {sc.section}
                     </span>
                     <Badge tone="slate">{sc.academic_year}</Badge>
