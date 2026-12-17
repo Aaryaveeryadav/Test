@@ -183,3 +183,22 @@ create policy "quiz_answers_read" on public.quiz_answers for select to authentic
 create policy "teacher_reviews_read" on public.teacher_reviews for select to authenticated
   using (true); -- review labels are shown to students, so all members can read verdicts
 create policy "topic_deadlines_read" on public.topic_deadlines for select to authenticated using (true);
+
+-- Answer store (created earlier ad hoc — included here so the schema is
+-- reproducible from migrations alone).
+create table if not exists public.answer_store (
+  id uuid primary key default gen_random_uuid(),
+  question_key text not null unique,
+  subject_id uuid not null references public.subjects(id) on delete cascade,
+  chapter_id uuid references public.chapters(id) on delete set null,
+  topic_id uuid references public.topics(id) on delete set null,
+  school_id uuid references public.schools(id) on delete cascade,
+  question_text text not null,
+  summary text not null,
+  approaches jsonb not null default '[]'::jsonb,
+  citations jsonb not null default '[]'::jsonb,
+  status text not null default 'drafted' check (status in ('drafted','verified')),
+  model text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);

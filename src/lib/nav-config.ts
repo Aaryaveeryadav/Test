@@ -44,6 +44,7 @@ export const NAV_GROUPS: Record<Role, NavGroup[]> = {
       label: 'Learn',
       items: [
         { href: '/student', label: 'Home', icon: Home },
+        { href: '/student/learn', label: 'Learning path', icon: Layers, match: '/student/learn' },
         { href: '/student/tutor', label: 'Ask a question', icon: MessageCircleQuestion },
         { href: '/student/practice', label: 'Practice', icon: ListChecks },
         { href: '/student/assignments', label: 'Assignments', icon: ClipboardCheck },

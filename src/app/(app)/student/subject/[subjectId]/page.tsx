@@ -45,6 +45,12 @@ export default async function SubjectPage({ params }: { params: Promise<{ subjec
           <Link href={`/student/tutor?subject=${subjectId}`} className="btn-primary">
             Ask the tutor
           </Link>
+          <Link href="/student/learn" className="btn-primary">
+            Learn a topic
+          </Link>
+          <Link href={`/student/learn?subject=${subjectId}`} className="btn-secondary">
+            Subject mixed test
+          </Link>
           <Link href={`/student/practice?subject=${subjectId}`} className="btn-secondary">
             Practice questions
           </Link>
@@ -92,6 +98,14 @@ export default async function SubjectPage({ params }: { params: Promise<{ subjec
                           <div className="w-40">
                             <ProgressBar pct={state === 'excluded' ? null : p} />
                           </div>
+                          {state !== 'excluded' ? (
+                            <Link
+                              href={`/student/learn?topic=${t.id}`}
+                              className="rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white hover:bg-rose-700"
+                            >
+                              Learn →
+                            </Link>
+                          ) : null}
                         </li>
                       )
                     })}
