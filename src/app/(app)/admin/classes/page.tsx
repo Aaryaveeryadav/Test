@@ -27,16 +27,26 @@ export default async function AdminClassesPage() {
     admin.from('profiles').select('id, full_name, roll_number').eq('school_id', profile.school_id).eq('role', 'student').eq('status', 'active')
   ])
 
-  // Curriculum classes the school can offer (restricted to the school's board).
-  let classOptions: { id: string; label: string }[] = []
-  if (school?.board_id) {
+  // Curriculum classes the school can offer — across ALL boards. A school can
+  // run multiple boards (branches); the board is chosen per class section, and
+  // each section follows exactly one board.
+  let classGroups: { board: string; options: { id: string; label: string }[] }[] = []
+  {
     const { data: classes } = await admin
       .from('classes')
-      .select('id, grade, label, status')
-      .eq('board_id', school.board_id)
+      .select('id, grade, label, status, boards(name, code)')
       .eq('status', 'active')
       .order('grade')
-    classOptions = (classes ?? []).map((c) => ({ id: c.id, label: c.label ?? `Class ${c.grade}` }))
+    const byBoard = new Map<string, { id: string; label: string; grade: number }[]>()
+    for (const c of classes ?? []) {
+      const board = (c.boards as unknown as { name: string } | null)?.name ?? 'Other'
+      const list = byBoard.get(board) ?? []
+      list.push({ id: c.id, label: c.label ?? `Class ${c.grade}`, grade: c.grade })
+      byBoard.set(board, list)
+    }
+    classGroups = [...byBoard.entries()]
+      .map(([board, options]) => ({ board, options: options.sort((a, b) => a.grade - b.grade) }))
+      .sort((a, b) => a.board.localeCompare(b.board))
   }
   // Subjects per curriculum class (for subject offering + teacher assignment).
   const { data: subjRows } = await admin
@@ -54,10 +64,9 @@ export default async function AdminClassesPage() {
   return (
     <>
       <PageHeader title="Classes & enrollments" subtitle="Set up which classes and subjects your school offers, enroll students, and assign teachers.">
-        {classOptions.length === 0 ? (
+        {classGroups.length === 0 ? (
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            Your school has no board selected, or the master curriculum has no classes for it yet. Ask the platform
-            administrator.
+            The master curriculum has no active classes yet. Ask the platform administrator.
           </p>
         ) : null}
       </PageHeader>
@@ -65,17 +74,25 @@ export default async function AdminClassesPage() {
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>
           <CardTitle>Create class section</CardTitle>
+          <p className="mb-3 text-xs text-slate-500">
+            Pick the board first — each section follows exactly one board. A school can run several boards (for
+            example one per branch), and each section keeps its own board, subjects and teachers.
+          </p>
           <ActionForm action={upsertSchoolClass} submitLabel="Create section">
             <div className="space-y-3">
               <div>
                 <label className="label" htmlFor="class_id">
-                  Class (from your board&apos;s curriculum)
+                  Board &amp; class
                 </label>
                 <select id="class_id" name="class_id" className="input" required>
-                  {classOptions.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
+                  {classGroups.map((g) => (
+                    <optgroup key={g.board} label={g.board}>
+                      {g.options.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </select>
               </div>

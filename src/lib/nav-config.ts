@@ -86,6 +86,7 @@ export const NAV_GROUPS: Record<Role, NavGroup[]> = {
         { href: '/master', label: 'Overview', icon: LayoutDashboard },
         { href: '/master/schools', label: 'Schools', icon: School },
         { href: '/master/people', label: 'People', icon: Users },
+        { href: '/master/academic-years', label: 'Academic years', icon: TrendingUp },
         { href: '/master/curriculum/boards', label: 'Curriculum', icon: Library, match: '/master/curriculum' },
         { href: '/master/documents', label: 'Books & documents', icon: FileText },
         { href: '/master/audit', label: 'Audit log', icon: FileText }

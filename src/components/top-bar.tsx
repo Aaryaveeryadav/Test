@@ -63,12 +63,12 @@ export function TopBar({
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        router.push('/student/tutor')
+        router.push(currentSubjectId ? `/student/tutor?subject=${currentSubjectId}` : '/student/tutor')
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [isStudent, router])
+  }, [isStudent, router, currentSubjectId])
 
   // Account menu: close when clicking outside the chip.
   const accountRef = useRef<HTMLDetailsElement>(null)
@@ -134,7 +134,7 @@ export function TopBar({
           {isStudent ? (
             <button
               type="button"
-              onClick={() => router.push('/student/tutor')}
+              onClick={() => router.push(currentSubjectId ? `/student/tutor?subject=${currentSubjectId}` : '/student/tutor')}
               title="Ctrl/Cmd + K"
               className="flex items-center gap-1.5 rounded-xl border border-stone-200/80 bg-white py-1.5 pl-3 pr-2.5 text-sm font-semibold text-stone-700 shadow-card transition-all hover:shadow-pop hover:text-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
             >

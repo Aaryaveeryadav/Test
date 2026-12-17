@@ -188,13 +188,10 @@ export async function upsertSchoolClass(_prev: ActionState, formData: FormData):
   if (!classId) return { error: 'Choose a class.' }
 
   const admin = createAdminClient()
-  // The offered class must belong to the school's board.
-  const { data: school } = await admin.from('schools').select('board_id').eq('id', profile.school_id).maybeSingle()
-  const { data: cls } = await admin.from('classes').select('id, board_id, grade, label').eq('id', classId).maybeSingle()
+  // Schools may run multiple boards (branches); the board is decided per class
+  // section, so any active curriculum class can be offered.
+  const { data: cls } = await admin.from('classes').select('id, grade, label').eq('id', classId).maybeSingle()
   if (!cls) return { error: 'Class not found in the curriculum.' }
-  if (school?.board_id && cls.board_id !== school.board_id) {
-    return { error: 'That class belongs to a different board than your school.' }
-  }
 
   const { error } = await admin.from('school_classes').insert({
     school_id: profile.school_id,
