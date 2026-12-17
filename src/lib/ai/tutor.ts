@@ -184,6 +184,56 @@ function citationLabel(c: Citation): string {
     .join(', ')
 }
 
+// ---------------------------------------------------------------------------
+// Curriculum-relevance guardrail (deterministic, no model call needed)
+//
+// Students may only ask about their class + subject. Structural checks in the
+// route already pin the request to an enabled subject/chapter; this lexical
+// gate catches a question typed INSIDE the right subject that is plainly about
+// something else entirely (e.g. "who won the cricket match?" while studying
+// Maths). It runs ONLY when retrieval found nothing relevant: if any passage
+// matched, the question is treated as on-topic and the model remains the
+// authoritative classifier. Generic study phrasing is allow-listed so real
+// curriculum questions are never blocked.
+// ---------------------------------------------------------------------------
+
+const GENERIC_STUDY_WORDS = new Set([
+  'explain', 'definition', 'define', 'what', 'why', 'how', 'when', 'which', 'solve', 'simplify', 'prove', 'prove',
+  'derive', 'derivation', 'formula', 'example', 'examples', 'sum', 'sums', 'question', 'questions', 'answer',
+  'chapter', 'chapters', 'topic', 'topics', 'notes', 'summary', 'difference', 'differences', 'between', 'compare',
+  'types', 'meaning', 'meanings', 'importance', 'diagram', 'diagram', 'label', 'numerical', 'numericals', 'mcq',
+  'exercise', 'exercises', 'intext', 'exercise', 'board', 'exam', 'pyq', 'previous', 'year', 'marks', 'class',
+  'maths', 'math', 'mathematics', 'science', 'physics', 'chemistry', 'biology', 'english', 'hindi', 'sst', 'social',
+  'history', 'geography', 'civics', 'economics', 'please', 'help', 'understand', 'learn', 'revise', 'revision',
+  'teach', 'tell', 'about', 'concept', 'concepts', 'law', 'laws', 'rule', 'rules', 'theorem', 'theorems', 'the',
+  'and', 'for', 'with', 'from', 'into', 'does', 'did', 'can', 'you', 'give', 'show', 'list', 'write', 'short',
+  'note', 'long', 'brief', 'detailed', 'easy', 'simple', 'medium', 'hard', 'grade', 'standard'
+])
+
+function tokenize(text: string): string[] {
+  return (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((t) => t.length >= 3)
+}
+
+export function questionTouchesCurriculum(question: string, scope: TutorScope): boolean {
+  const tokens = tokenize(question)
+  if (tokens.length === 0) return true // too short to judge — let the model classify
+  const haystack: string[] = [scope.subjectName, scope.boardName, scope.grade ? `class ${scope.grade}` : '']
+  for (const t of scope.allowedTopics) haystack.push(t.title)
+
+  const curriculumTokens = new Set<string>()
+  for (const text of haystack) {
+    for (const tok of tokenize(text)) curriculumTokens.add(tok)
+    // also allow single words of multi-word titles ("linear", "equations")
+  }
+  // A question is considered on-topic when ANY of its tokens (minus generic
+  // study words) appears in the enabled curriculum vocabulary.
+  for (const tok of tokens) {
+    if (GENERIC_STUDY_WORDS.has(tok)) continue
+    if (curriculumTokens.has(tok)) return true
+  }
+  return false
+}
+
 export async function answerQuestion(req: TutorRequest): Promise<TutorResult> {
   const scope = req.scope
 
@@ -231,6 +281,30 @@ export async function answerQuestion(req: TutorRequest): Promise<TutorResult> {
       summary: '',
       approaches: [],
       answer_md: md,
+      citations: [],
+      concept: null,
+      diagram: null,
+      needs_followup: null,
+      retrieval_used: false,
+      semantic_used: false
+    }
+  }
+
+  // Curriculum-relevance guardrail: nothing retrieved AND no lexical trace of
+  // the enabled curriculum in the question → refuse without burning model time.
+  if (passages.length === 0 && !questionTouchesCurriculum(req.question, scope)) {
+    const suggestions = scope.allowedTopics.slice(0, 3).map((t) => `• ${t.title}`).join('\n')
+    const scopeLine = `${scope.boardName} · Class ${scope.grade} · ${scope.subjectName}`
+    return {
+      answer_case: 'out_of_scope',
+      label: 'Outside your study scope',
+      summary: '',
+      approaches: [],
+      answer_md:
+        `That does not look like a question from your study scope (${scopeLine}). ` +
+        `This tutor answers only from your enabled ${scope.subjectName} topics so your study stays focused and grounded in approved material.` +
+        (suggestions ? `\n\n**You can ask me about:**\n${suggestions}` : '') +
+        `\n\nIf this really is part of your syllabus, ask your teacher to enable the topic or rephrase it around your enabled topics.`,
       citations: [],
       concept: null,
       diagram: null,

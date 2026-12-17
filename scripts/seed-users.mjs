@@ -13,13 +13,37 @@
  */
 import { createClient } from '@supabase/supabase-js'
 
+// ---------------------------------------------------------------------------
+// PRODUCTION GUARD — demo accounts must never exist on a production project.
+// Refuses to run when the environment looks like a Vercel/production runtime
+// or NODE_ENV is production. No override flag is provided on purpose.
+// ---------------------------------------------------------------------------
+const env = String(process.env.VERCEL_ENV ?? '').toLowerCase()
+const nodeEnv = String(process.env.NODE_ENV ?? '').toLowerCase()
+if (env === 'production' || env === 'preview' || nodeEnv === 'production') {
+  console.error('REFUSING TO RUN: seed-users creates shared demo accounts and must never run against production.')
+  console.error('Rotate or disable demo accounts manually instead — see docs/SECURITY-NOTES.md.')
+  process.exit(1)
+}
+
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
 if (!URL || !KEY) {
   console.error('Missing Supabase env vars. Use --env-file=.env.local')
   process.exit(1)
 }
-const PASSWORD = process.env.DEMO_SEED_PASSWORD || 'ChangeMe-Demo-Only-123'
+// No default password: a shared/predictable credential must never be minted
+// from source code. The operator must supply one explicitly.
+const PASSWORD = process.env.DEMO_SEED_PASSWORD
+if (!PASSWORD || PASSWORD.length < 12) {
+  console.error('REFUSING TO RUN: set DEMO_SEED_PASSWORD in .env.local (>= 12 characters, not a known demo default).')
+  process.exit(1)
+}
+const KNOWN_BAD_DEFAULTS = ['ChangeMe-Demo-Only-123', 'Demo@Study2026', 'ChangeMe-Demo-Only-123!']
+if (KNOWN_BAD_DEFAULTS.includes(PASSWORD)) {
+  console.error('REFUSING TO RUN: DEMO_SEED_PASSWORD is a publicly known default. Pick a unique value for local seeding only.')
+  process.exit(1)
+}
 
 const admin = createClient(URL, KEY, { auth: { autoRefreshToken: false, persistSession: false } })
 

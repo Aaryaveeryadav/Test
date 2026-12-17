@@ -24,6 +24,15 @@
 import { createClient } from '@supabase/supabase-js'
 import { createHash } from 'node:crypto'
 
+// PRODUCTION GUARD — this script writes drafted answers; treat as an ops tool
+// for local/non-production use only.
+const env = String(process.env.VERCEL_ENV ?? '').toLowerCase()
+const nodeEnv = String(process.env.NODE_ENV ?? '').toLowerCase()
+if (env === 'production' || env === 'preview' || nodeEnv === 'production') {
+  console.error('REFUSING TO RUN: build-answer-store is a local ops tool, not for production runs.')
+  process.exit(1)
+}
+
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
 const OLLAMA = process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434'

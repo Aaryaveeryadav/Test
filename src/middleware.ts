@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
-const PUBLIC_PATHS = ['/', '/login', '/signup', '/suspended', '/privacy', '/api/school-classes', '/api/keepalive']
+const PUBLIC_PATHS = ['/', '/login', '/signup', '/suspended', '/privacy', '/verify-email', '/api/school-classes', '/api/keepalive']
 const ROLE_AREA: Record<string, string> = {
   master_admin: '/master',
   school_admin: '/admin',
@@ -76,6 +76,15 @@ export async function middleware(request: NextRequest) {
   const { error: userError } = auth
 
   if (userError) return response
+
+  // Email verification gate: a signed-in account whose email is not yet
+  // confirmed may only visit the verification page. (Supabase also blocks
+  // sign-in for unconfirmed users; this backstops config drift.)
+  if (user && !user.email_confirmed_at && pathname !== '/verify-email') {
+    const url = request.nextUrl.clone()
+    url.pathname = '/verify-email'
+    return NextResponse.redirect(url)
+  }
 
   if (!user) {
     if (PUBLIC_PATHS.includes(pathname)) return response
