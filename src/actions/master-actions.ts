@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { requireRole } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { audit } from '@/lib/audit'
-import { num, optStr, str, bool } from '@/lib/form'
+import { num, optStr, str } from '@/lib/form'
 import { syncPyqChunk, removePyqChunk, indexDocumentPages } from '@/lib/rag-sync'
 import { extractPdfPages, topicTitlesFromPages } from '@/lib/pdf'
 import type { ActionState } from '@/lib/types'
@@ -94,23 +94,26 @@ export async function setSchoolStatus(_prev: ActionState, formData: FormData): P
 export async function updateSchoolSettings(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const profile = await requireRole('master_admin')
   const schoolId = str(formData, 'school_id')
-  const rankingEnabled = bool(formData, 'ranking_enabled')
   const retentionDays = num(formData, 'retention_days') ?? 90
   const admin = createAdminClient()
-  await admin
-    .from('schools')
-    .update({ settings: { ranking_enabled: rankingEnabled, retention_days: Math.min(Math.max(retentionDays, 7), 3650) } })
-    .eq('id', schoolId)
+  // Merge with existing settings so mastery rules set by the school admin stay.
+  const { data: school } = await admin.from('schools').select('id, settings').eq('id', schoolId).maybeSingle()
+  if (!school) return { error: 'School not found.' }
+  const next = { ...((school.settings ?? {}) as Record<string, unknown>) }
+  delete next.ranking_enabled // retired feature
+  next.retention_days = Math.min(Math.max(retentionDays, 7), 3650)
+  const { error } = await admin.from('schools').update({ settings: next }).eq('id', schoolId)
+  if (error) return { error: 'Could not save the settings.' }
   await audit({
     actorId: profile.id,
     schoolId,
     action: 'schools.settings_updated',
     entity: 'schools',
     entityId: schoolId,
-    details: { ranking_enabled: rankingEnabled, retention_days: retentionDays }
+    details: { retention_days: next.retention_days }
   })
   revalidatePath('/master/schools')
-  return { success: 'Settings saved. Ranking stays within the class and is only visible to authorized users.' }
+  return { success: 'Settings saved.' }
 }
 
 /** Invite a school administrator (secret link). */

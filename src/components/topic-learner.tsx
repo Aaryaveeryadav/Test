@@ -256,7 +256,7 @@ export function LearningSession({
         </div>
       ) : null}
 
-      {step === 'quiz' && quiz ? (
+      {quiz && (step === 'quiz' || step === 'passed' || step === 'mastered') ? (
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <p className="mb-3 text-sm font-semibold text-slate-600">
             {mode === 'topic' ? `Level check — ${level}` : mode === 'chapter_test' ? 'Chapter test' : 'Subject mixed test'}
