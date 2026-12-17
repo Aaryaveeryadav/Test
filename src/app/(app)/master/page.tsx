@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { ActionForm } from '@/components/action-form'
 import { Badge, Card, CardTitle, PageHeader, StatCard } from '@/components/ui'
 import { setOpenAccess } from '@/actions/master-actions'
+import { ollamaHealth } from '@/lib/ai/ollama'
 
 export const metadata = { title: 'Platform overview' }
 
@@ -10,7 +11,7 @@ export default async function MasterHome() {
   await requireRole('master_admin')
   const admin = createAdminClient()
 
-  const [{ data: schools }, { data: users }, { data: subjects }, { data: docs }, { data: chunks }, { data: platform }] =
+  const [{ data: schools }, { data: users }, { data: subjects }, { data: docs }, { data: chunks }, { data: platform }, health] =
     await Promise.all([
       admin.from('schools').select('id, status'),
       admin.from('profiles').select('id, role, status, independent'),
@@ -21,13 +22,16 @@ export default async function MasterHome() {
         .from('platform_settings')
         .select('open_access_enabled, open_school_id, schools(name, status)')
         .eq('id', 1)
-        .maybeSingle()
+        .maybeSingle(),
+      ollamaHealth(2500)
     ])
 
   const activeSchools = (schools ?? []).filter((s) => s.status === 'active').length
   const suspended = (schools ?? []).length - activeSchools
   const byRole = (r: string) => (users ?? []).filter((u) => u.role === r && u.status === 'active').length
   const indexedDocs = (docs ?? []).filter((d) => d.status === 'indexed').length
+  const rejectedDocs = (docs ?? []).filter((d) => d.status === 'rejected').length
+  const inPipeline = (docs ?? []).filter((d) => ['uploaded', 'extracted'].includes(d.status)).length
 
   return (
     <>
@@ -40,13 +44,23 @@ export default async function MasterHome() {
       </div>
       <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Active subjects" value={subjects?.length ?? 0} hint="master curriculum" />
-        <StatCard label="Documents" value={docs?.length ?? 0} hint={`${indexedDocs} indexed`} />
+        <StatCard label="Documents" value={docs?.length ?? 0} hint={`${indexedDocs} indexed · ${inPipeline} in pipeline${rejectedDocs ? ` · ${rejectedDocs} rejected` : ''}`} />
         <StatCard label="Search chunks" value={chunks?.length ?? 0} hint="textbook/PYQ/notes passages" />
-        <StatCard label="AI backend" value="Local only" hint="Ollama on your hardware — no cloud fallback" />
+        <StatCard
+          label="AI backend (local)"
+          value={health.ok ? 'Online' : 'Offline'}
+          hint={health.ok ? `Ollama reachable · ${health.models.length} model(s) — no cloud fallback` : 'Ollama not reachable — flows use grounded fallbacks, no cloud fallback'}
+        />
       </div>
 
       <Card className="mt-6">
-        <CardTitle right={<Badge tone={platform?.open_access_enabled ? 'green' : 'amber'}>{platform?.open_access_enabled ? 'Open access ON' : 'Open access OFF'}</Badge>}>
+        <CardTitle
+          right={
+            <Badge tone={platform?.open_access_enabled ? 'green' : 'amber'}>
+              {platform?.open_access_enabled ? 'Open access is ON' : 'Open access is OFF'}
+            </Badge>
+          }
+        >
           Independent (open-access) learning
         </CardTitle>
         <p className="text-sm text-slate-600">
@@ -54,16 +68,18 @@ export default async function MasterHome() {
           <strong>{(platform?.schools as unknown as { name: string } | null)?.name ?? 'not configured'}</strong>. Its
           class sections and subjects define what they can study.
         </p>
-        <div className="mt-3 flex flex-wrap gap-6">
-          <ActionForm action={setOpenAccess} submitLabel="Enable open access">
-            <input type="hidden" name="enabled" value="1" />
-          </ActionForm>
-          <ActionForm action={setOpenAccess} submitLabel="Disable open access" hideButton={false}>
-            <input type="hidden" name="enabled" value="0" />
+        <p className="mt-2 text-sm font-medium text-stone-700">
+          {platform?.open_access_enabled
+            ? 'Right now: independent signups are open at /signup?mode=independent.'
+            : 'Right now: independent signups are closed. Existing independent accounts keep working.'}
+        </p>
+        <div className="mt-3">
+          <ActionForm action={setOpenAccess} submitLabel={platform?.open_access_enabled ? 'Turn off open access' : 'Turn on open access'}>
+            <input type="hidden" name="enabled" value={platform?.open_access_enabled ? '0' : '1'} />
           </ActionForm>
         </div>
         <p className="mt-2 text-xs text-slate-400">
-          Switching it off stops new independent signups; existing independent accounts keep working.
+          One switch shows the current state and offers only the one meaningful action. Changes are recorded in the audit log.
         </p>
       </Card>
 

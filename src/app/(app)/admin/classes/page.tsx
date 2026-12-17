@@ -2,7 +2,9 @@ import { requireRole } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ActionForm } from '@/components/action-form'
 import { Badge, Card, CardTitle, EmptyState, PageHeader } from '@/components/ui'
+import { displayAcademicYear } from '@/lib/utils'
 import { assignTeacher, enrollStudent, upsertClassSubject, upsertSchoolClass } from '@/actions/admin-actions'
+import { currentAcademicYear } from '@/lib/utils'
 
 export const metadata = { title: 'Classes & enrollments' }
 
@@ -60,6 +62,17 @@ export default async function AdminClassesPage() {
     .select('id, name, class_id, status')
     .eq('status', 'active')
     .order('name')
+  // Curriculum content check per class: chapters (+topics) actually exist for
+  // the class the section points at. Sections without content get a warning.
+  const { data: chapterCounts } = await admin
+    .from('chapters')
+    .select('id, subject_id, status, subjects(class_id)')
+    .eq('status', 'active')
+  const chaptersByClass = new Map<string, number>()
+  for (const c of chapterCounts ?? []) {
+    const cid = (c.subjects as unknown as { class_id: string } | null)?.class_id
+    if (cid) chaptersByClass.set(cid, (chaptersByClass.get(cid) ?? 0) + 1)
+  }
   const subjectsByClass = new Map<string, { id: string; name: string }[]>()
   for (const s of subjRows ?? []) {
     const list = subjectsByClass.get(s.class_id) ?? []
@@ -126,7 +139,16 @@ export default async function AdminClassesPage() {
                   <label className="label" htmlFor="academic_year">
                     Academic year
                   </label>
-                  <input id="academic_year" name="academic_year" defaultValue={String(new Date().getFullYear())} className="input" />
+                  <input
+                    id="academic_year"
+                    name="academic_year"
+                    defaultValue={currentAcademicYear()}
+                    className="input"
+                    aria-describedby="ay-help"
+                  />
+                  <p id="ay-help" className="mt-1 text-xs text-slate-400">
+                    Format 2026-2027 (April–March window). This section follows one board for this whole year.
+                  </p>
                 </div>
               </div>
             </div>
@@ -232,8 +254,12 @@ export default async function AdminClassesPage() {
                       {branchNameOf((sc as unknown as { branch_id: string | null }).branch_id) ? `${branchNameOf((sc as unknown as { branch_id: string | null }).branch_id)} — ` : ''}
                       {cls?.label ?? 'Class'} · Section {sc.section}
                     </span>
-                    <Badge tone="slate">{sc.academic_year}</Badge>
+                    <Badge tone="slate">{displayAcademicYear(sc.academic_year)}</Badge>
                     <Badge tone="indigo">{(sc.enrollments as unknown as { count: number }[] | null)?.[0]?.count ?? 0} students</Badge>
+                    {cls && (chaptersByClass.get(cls.id) ?? 0) === 0 ? (
+                      <Badge tone="amber">No curriculum content yet — ask the platform admin to add chapters for this class</Badge>
+                    ) : null}
+                    {offered.length === 0 ? <Badge tone="amber">No subjects offered — add subjects below</Badge> : null}
                   </div>
 
                   <div className="mt-2 grid gap-3 sm:grid-cols-2">

@@ -6,6 +6,14 @@ import { Badge, Card, CardTitle, EmptyState, PageHeader } from '@/components/ui'
 import { uploadDocument } from '@/actions/master-actions'
 import { formatDate } from '@/lib/utils'
 
+/** Human next step for each stage of the document pipeline. */
+const NEXT_STEP: Record<string, string> = {
+  uploaded: 'Run "Extract text" on the document',
+  extracted: 'Review pages, then "Approve & index"',
+  indexed: 'Live — the tutor can cite it',
+  rejected: 'Rejected — removed from the index'
+}
+
 export const metadata = { title: 'Books & documents' }
 
 export default async function DocumentsPage() {
@@ -93,6 +101,11 @@ export default async function DocumentsPage() {
 
         <Card>
           <CardTitle>Documents</CardTitle>
+          <p className="mb-3 text-xs text-slate-500">
+            Pipeline: <strong>Uploaded → Extracted → Page review → Indexed</strong> (or Rejected). A document only
+            reaches students after it is indexed — the Status column always shows where each one is, and "Next step"
+            says what to do.
+          </p>
           {(docs ?? []).length === 0 ? (
             <EmptyState title="No documents yet" hint="Upload the first approved material above." />
           ) : (
@@ -105,6 +118,7 @@ export default async function DocumentsPage() {
                     <th className="th">Kind</th>
                     <th className="th">Pages</th>
                     <th className="th">Status</th>
+                    <th className="th">Next step</th>
                     <th className="th">Uploaded</th>
                     <th className="th">Review</th>
                   </tr>
@@ -123,9 +137,10 @@ export default async function DocumentsPage() {
                       <td className="td">{d.page_count ?? '—'}</td>
                       <td className="td">
                         <Badge tone={d.status === 'indexed' ? 'green' : d.status === 'rejected' ? 'rose' : 'amber'}>
-                          {d.status}
+                          {d.status === 'extracted' ? 'extracted — pages ready for review' : d.status}
                         </Badge>
                       </td>
+                      <td className="td max-w-[220px] text-xs text-slate-600">{NEXT_STEP[d.status] ?? '—'}</td>
                       <td className="td whitespace-nowrap text-xs">{formatDate(d.created_at)}</td>
                       <td className="td">
                         <Link href={`/master/documents/${d.id}`} className="text-xs font-semibold text-rose-600 hover:underline">

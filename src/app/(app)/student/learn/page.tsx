@@ -120,22 +120,46 @@ export default async function LearnPage({
         .in('topic_id', active.length > 0 ? active.map((t) => t.id) : ['00000000-0000-0000-0000-000000000000'])
       const mastered = new Set((progressRows ?? []).filter((p) => p.status === 'mastered').map((p) => p.topic_id))
       const ready = active.length > 0 && active.every((t) => mastered.has(t.id))
+      const remainingTopics = active.filter((t) => !mastered.has(t.id)).map((t) => ({ id: t.id, title: t.title }))
+      const estMinutes = Math.max(10, Math.min(30, active.length * 3))
       return (
         <>
           <PageHeader
             title="Chapter test"
-            subtitle={`${ctx.boardName} · Class ${ctx.grade} · ${subject.name}`}
+            subtitle={`${ctx.boardName} · Class ${ctx.grade} · ${subject.name} · ≈ ${estMinutes} min · mixes questions across every topic in the chapter`}
           />
           <div className="mb-4">
             <Link href={`/student/subject/${subject.id}`} className="text-sm font-semibold text-rose-600 hover:underline">
               ← Back to {subject.name}
             </Link>
           </div>
+          {!ready ? (
+            <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              <p className="font-semibold">
+                Not ready yet — {mastered.size}/{active.length} topics mastered. This test unlocks when every topic in
+                the chapter is mastered.
+              </p>
+              <p className="mt-1">
+                {remainingTopics.length === 0
+                  ? 'This chapter has no topics yet.'
+                  : `Still to master (${remainingTopics.length}): ${remainingTopics.slice(0, 4).map((t) => t.title).join(', ')}${remainingTopics.length > 4 ? ` and ${remainingTopics.length - 4} more` : ''}.`}
+              </p>
+            </div>
+          ) : (
+            <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+              <p className="font-semibold">Ready ✓ — every topic mastered. The test takes about {estMinutes} minutes.</p>
+              <p className="mt-1 text-xs">
+                This is a normal learning check — it is not timed, and you can take a break. Timed exam practice is a
+                separate, optional thing your teacher can set as an assignment.
+              </p>
+            </div>
+          )}
           <LearningSession
             mode="chapter_test"
             chapter={{ id: chapter.id, title: chapter.title, number: chapter.number }}
             subject={{ id: subject.id, name: subject.name }}
             testReady={ready}
+            remainingTopics={remainingTopics}
             threshold={settings.mastery_threshold}
           />
         </>
@@ -232,7 +256,9 @@ export default async function LearnPage({
                           </Link>
                         ) : (
                           <span className="text-xs text-slate-400">
-                            {activeTopics.length === 0 ? 'no topics yet' : `${activeTopics.filter((t) => progressMap.get(t.id)?.status === 'mastered').length}/${activeTopics.length} topics mastered`}
+                            {activeTopics.length === 0
+                              ? 'no topics yet'
+                              : `${activeTopics.filter((t) => progressMap.get(t.id)?.status === 'mastered').length}/${activeTopics.length} topics mastered — test unlocks at ${activeTopics.length}/${activeTopics.length}`}
                           </span>
                         )}
                       </div>

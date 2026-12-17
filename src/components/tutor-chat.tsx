@@ -50,11 +50,15 @@ export function TutorChat({
   const [modelOnline, setModelOnline] = useState<boolean | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
+  const checkModel = () =>
     fetch('/api/model-health')
       .then((r) => r.json())
       .then((d) => setModelOnline(Boolean(d?.ok)))
       .catch(() => setModelOnline(false))
+
+  useEffect(() => {
+    void checkModel()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // The scope selector in the top bar updates the URL (?subject=...), which
@@ -211,6 +215,28 @@ export function TutorChat({
             </span>
           </div>
         </div>
+
+        {/* Friendly availability banner — honest about what still works */}
+        {modelOnline === false ? (
+          <div className="mx-3 mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900" role="status">
+            <p className="font-semibold">The AI model is taking a break (offline).</p>
+            <p className="mt-1 text-xs">
+              You can still: <strong>learn topics</strong> (the learning path shows your approved material and runs level
+              checks), <strong>practise questions</strong>, and review your <strong>mistake notebook</strong>. Repeated
+              questions already answered work instantly from the answer store. Nothing falls back to a cloud AI.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setModelOnline(null)
+                void checkModel()
+              }}
+              className="btn-secondary mt-2 px-3 py-1.5 text-xs"
+            >
+              Check again
+            </button>
+          </div>
+        ) : null}
 
         {/* Messages */}
         <div ref={listRef} className="flex-1 space-y-4 overflow-y-auto p-4" role="log" aria-live="polite">

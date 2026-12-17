@@ -1,13 +1,22 @@
 import Link from 'next/link'
 import { cookies } from 'next/headers'
+import { Flame, Sparkles, Timer } from 'lucide-react'
 import { requireRole } from '@/lib/auth'
-import { getStudentContext } from '@/lib/data'
+import { getStudentContext, getSubjectChapters, getTopicOverrideMap } from '@/lib/data'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { subjectProgress } from '@/lib/progress'
 import { DailyGoal, DailyTaskCard } from '@/components/daily-goal'
-import { Card, CardTitle, EmptyState, MasteryBadge, PageHeader, ProgressBar } from '@/components/ui'
+import { Badge, Card, CardTitle, EmptyState, MasteryBadge, PageHeader, ProgressBar } from '@/components/ui'
 import { formatDateTime, truncate } from '@/lib/utils'
 import { LANG_COOKIE, resolveLang, t, type Lang } from '@/lib/i18n'
+import {
+  computeBadges,
+  computeNextAction,
+  computeRevisionQueue,
+  computeStreak,
+  type ProgressRow,
+  type TopicRef
+} from '@/lib/motivation'
 
 export const metadata = { title: 'Student dashboard' }
 
@@ -38,39 +47,119 @@ export default async function StudentDashboard() {
   }
 
   const admin = createAdminClient()
-  const [{ data: attempts }, { data: chats }, { data: assignments }] = await Promise.all([
-    admin
-      .from('practice_attempts')
-      .select('subject_id, topic_id, correct, created_at')
-      .eq('student_id', profile.id)
-      .order('created_at', { ascending: false })
-      .limit(500),
-    admin
-      .from('chats')
-      .select('id, title, subject_id, last_message_at')
-      .eq('student_id', profile.id)
-      .order('last_message_at', { ascending: false })
-      .limit(5),
-    admin
-      .from('assignments')
-      .select('id, title, due_at, status, subject_id, subjects(name), submissions(score, status)')
-      .eq('school_class_id', ctx.schoolClassId)
-      .eq('status', 'open')
-      .order('due_at', { ascending: true })
-      .limit(6)
-  ])
+  const [{ data: attempts }, { data: chats }, { data: assignments }, { data: progressRows }, { data: deadlines }, { data: mistakes }] =
+    await Promise.all([
+      admin
+        .from('practice_attempts')
+        .select('subject_id, topic_id, correct, created_at')
+        .eq('student_id', profile.id)
+        .order('created_at', { ascending: false })
+        .limit(500),
+      admin
+        .from('chats')
+        .select('id, title, subject_id, last_message_at')
+        .eq('student_id', profile.id)
+        .order('last_message_at', { ascending: false })
+        .limit(5),
+      admin
+        .from('assignments')
+        .select('id, title, due_at, status, subject_id, subjects(name), submissions(score, status)')
+        .eq('school_class_id', ctx.schoolClassId)
+        .eq('status', 'open')
+        .order('due_at', { ascending: true })
+        .limit(6),
+      admin.from('topic_progress').select('topic_id, level, status, last_score, updated_at').eq('student_id', profile.id).limit(2000),
+      admin
+        .from('topic_deadlines')
+        .select('topic_id, due_at, topics(title)')
+        .eq('school_class_id', ctx.schoolClassId)
+        .order('due_at')
+        .limit(100),
+      admin.from('mistake_notebook').select('id, resolved', { count: 'exact', head: false }).eq('student_id', profile.id).limit(500)
+    ])
 
+  // ---- Topic universe with mastery state ------------------------------------
+  const progress = (progressRows ?? []) as ProgressRow[]
+  const progressMap = new Map(progress.map((p) => [p.topic_id, p]))
+  const subjectsWithTopics = await Promise.all(
+    ctx.subjects.map(async (s) => ({
+      subject: s,
+      chapters: await getSubjectChapters(s.id),
+      overrides: await getTopicOverrideMap(ctx.schoolClassId, s.id)
+    }))
+  )
+  const topics: TopicRef[] = subjectsWithTopics.flatMap(({ subject, chapters, overrides }) =>
+    chapters.flatMap((c) =>
+      c.topics
+        .filter((t) => overrides.get(t.id) !== 'excluded')
+        .map((t) => ({
+          id: t.id,
+          title: t.title,
+          chapterId: c.id,
+          chapterTitle: `Ch ${c.number}. ${c.title}`,
+          chapterNumber: c.number,
+          subjectId: subject.id,
+          subjectName: subject.name
+        }))
+    )
+  )
+
+  // Chapters fully mastered (for milestones + chapter-test suggestion).
+  const topicsByChapter = new Map<string, TopicRef[]>()
+  for (const t of topics) {
+    const list = topicsByChapter.get(t.chapterId) ?? []
+    list.push(t)
+    topicsByChapter.set(t.chapterId, list)
+  }
+  const masteredChapterIds = [...topicsByChapter.entries()]
+    .filter(([, ts]) => ts.length > 0 && ts.every((t) => progressMap.get(t.id)?.status === 'mastered'))
+    .map(([chapterId]) => chapterId)
+
+  // ---- Attempts-derived signals --------------------------------------------
   const attemptsBySubject = new Map<string, { correct: boolean; topic_id: string | null; created_at: string }[]>()
+  const lastAttemptByTopic = new Map<string, string>()
   for (const a of attempts ?? []) {
     const list = attemptsBySubject.get(a.subject_id) ?? []
     list.push(a)
     attemptsBySubject.set(a.subject_id, list)
+    if (a.topic_id && !lastAttemptByTopic.has(a.topic_id)) lastAttemptByTopic.set(a.topic_id, a.created_at)
   }
-
   const doneToday = (attempts ?? []).filter((a) => isToday(a.created_at)).length
+  const streak = computeStreak(attempts ?? [])
 
-  // "Continue studying" target: the attempted subject with the lowest recorded
-  // accuracy; if nothing has been attempted yet, the first subject alphabetically.
+  // Deadlines: overdue + upcoming (excluding mastered topics).
+  const now = Date.now()
+  const overdueTopicIds = (deadlines ?? [])
+    .filter((d) => new Date(d.due_at).getTime() < now && progressMap.get(d.topic_id)?.status !== 'mastered')
+    .map((d) => d.topic_id)
+  const upcomingDeadlines = (deadlines ?? [])
+    .filter((d) => new Date(d.due_at).getTime() >= now)
+    .map((d) => ({ topic_id: d.topic_id, due_at: d.due_at }))
+
+  // ---- ONE next step + spaced revision -------------------------------------
+  const nextAction = computeNextAction({
+    topics,
+    progress,
+    overdueTopicIds,
+    masteredChapterIds,
+    attemptCount: (attempts ?? []).length
+  })
+  const revision = computeRevisionQueue({ topics, progress, attemptsByTopic: lastAttemptByTopic, upcomingDeadlines, limit: 3 })
+
+  // ---- Badges (derived from recorded results only) --------------------------
+  const masteredTopics = progress.filter((p) => p.status === 'mastered').length
+  const comebacks = progress.filter((p) => p.status === 'mastered' && (p.last_score ?? 0) >= 70 && (p.quiz_attempts ?? 0) > 3).length
+  const revisionsCompleted = progress.filter((p) => p.status === 'mastered' && (p.quiz_attempts ?? 0) > 3).length
+  const badges = computeBadges({
+    attempts: attempts ?? [],
+    streak,
+    masteredTopics,
+    masteredChapters: masteredChapterIds.length,
+    comebacks,
+    revisionsCompleted
+  })
+  const openMistakes = (mistakes ?? []).filter((m) => !m.resolved).length
+
   const attempted = ctx.subjects
     .map((s) => ({ subject: s, pct: subjectProgress(attemptsBySubject.get(s.id) ?? []) }))
     .filter((x) => x.pct !== null && (attemptsBySubject.get(x.subject.id) ?? []).length > 0)
@@ -87,6 +176,122 @@ export default async function StudentDashboard() {
       />
 
       <DailyTaskCard doneToday={doneToday} lang={lang} />
+
+      {/* ---- What should I do next? ---- */}
+      <section className="card mt-6 border-rose-200 bg-gradient-to-br from-blush-50 to-white">
+        <h2 className="font-serif text-2xl font-bold text-stone-900">What should I do next?</h2>
+        <p className="mt-1 text-xs text-stone-400">
+          One recommendation based on your recorded quizzes, practice and deadlines — always your choice.
+        </p>
+        {nextAction ? (
+          <div className="mt-4 rounded-2xl border border-stone-200 bg-white p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone={nextAction.kind === 'revise' ? 'amber' : nextAction.kind === 'chapter_test' ? 'green' : 'indigo'}>
+                    {nextAction.kind === 'revise' ? 'Revision' : nextAction.kind === 'chapter_test' ? 'Test unlocked' : 'Next lesson'}
+                  </Badge>
+                  <span className="flex items-center gap-1 text-xs font-semibold text-stone-500">
+                    <Timer className="h-3.5 w-3.5" />≈ {nextAction.estMinutes} min · {nextAction.subjectName}
+                  </span>
+                </div>
+                <p className="mt-2 font-serif text-xl font-bold text-stone-900">{nextAction.title}</p>
+                <p className="text-sm text-stone-500">{nextAction.detail}</p>
+                <p className="mt-1 text-xs text-stone-400">Why this: {nextAction.reason}</p>
+              </div>
+              <Link href={nextAction.href} className="btn-primary shrink-0 self-center">
+                <Sparkles className="mr-1.5 inline h-4 w-4" />
+                {nextAction.cta}
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-stone-500">
+            No topics are available yet — your subjects appear here as soon as the curriculum is set up.
+          </p>
+        )}
+
+        {revision.length > 0 ? (
+          <div className="mt-4">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-400">Spaced revision (short, optional)</p>
+            <ul className="space-y-1.5">
+              {revision.map((r) => (
+                <li key={r.topic.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm ring-1 ring-stone-100">
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium text-stone-700">{truncate(r.topic.title, 46)}</span>
+                    <span className="block text-xs text-stone-400">{r.reason}</span>
+                  </span>
+                  <span className="text-xs text-stone-400">≈ {r.estMinutes} min</span>
+                  <Link href={`/student/learn?topic=${r.topic.id}`} className="text-xs font-semibold text-rose-600 hover:underline">
+                    Review →
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </section>
+
+      {/* ---- Streak + mistakes teaser ---- */}
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        <Card>
+          <CardTitle
+            right={
+              <span className="flex items-center gap-1 text-sm font-bold text-rose-600">
+                <Flame className="h-4 w-4" />
+                {streak} day{streak === 1 ? '' : 's'}
+              </span>
+            }
+          >
+            Practice streak
+          </CardTitle>
+          <p className="text-sm text-stone-600">
+            {streak === 0
+              ? 'No active streak — record one attempt today to start one.'
+              : `You practised ${streak} day${streak === 1 ? '' : 's'} in a row. Nice consistency!`}
+          </p>
+          <p className="mt-1 text-xs text-stone-400">
+            Took a break? No problem — a streak just pauses, nothing is lost. It is a friendly tracker, not a score.
+          </p>
+          {openMistakes > 0 ? (
+            <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              <Link href="/student/mistakes" className="font-semibold underline">
+                {openMistakes} question{openMistakes === 1 ? '' : 's'} waiting in your mistake notebook
+              </Link>{' '}
+              — short review set, big wins.
+            </p>
+          ) : null}
+        </Card>
+
+        <Card>
+          <CardTitle right={<Link href="/student/progress" className="text-sm font-semibold text-rose-600 hover:underline">All badges →</Link>}>
+            Milestones
+          </CardTitle>
+          <div className="flex flex-wrap gap-1.5">
+            {badges.filter((b) => b.earned).length === 0 ? (
+              <p className="text-sm text-stone-500">
+                Badges appear as you practise — the first one comes after your very first attempt.
+              </p>
+            ) : (
+              badges
+                .filter((b) => b.earned)
+                .map((b) => (
+                  <span
+                    key={b.key}
+                    title={b.description}
+                    className="rounded-full bg-blush-100 px-3 py-1 text-xs font-bold text-rose-700"
+                  >
+                    {b.label}
+                  </span>
+                ))
+            )}
+          </div>
+          <p className="mt-2 text-xs text-stone-400">
+            {masteredTopics} topic{masteredTopics === 1 ? '' : 's'} mastered · {masteredChapterIds.length} chapter
+            {masteredChapterIds.length === 1 ? '' : 's'} completed. Badges are personal — there are no leaderboards.
+          </p>
+        </Card>
+      </div>
 
       {/* Study plan */}
       <section className="card mt-6">
@@ -131,6 +336,8 @@ export default async function StudentDashboard() {
             <ul className="space-y-3">
               {ctx.subjects.map((s) => {
                 const pct = subjectProgress(attemptsBySubject.get(s.id) ?? [])
+                const masteredHere = topics.filter((t) => t.subjectId === s.id && progressMap.get(t.id)?.status === 'mastered').length
+                const totalHere = topics.filter((t) => t.subjectId === s.id).length
                 return (
                   <li key={s.id} className="rounded-2xl border border-stone-200/80 p-3">
                     <div className="flex items-center justify-between gap-2">
@@ -145,7 +352,13 @@ export default async function StudentDashboard() {
                     <div className="mt-2">
                       <ProgressBar pct={pct} />
                     </div>
-                    <div className="mt-2 flex gap-3 text-xs">
+                    <div className="mt-2 flex flex-wrap gap-3 text-xs">
+                      <span className="text-stone-400">
+                        {masteredHere}/{totalHere} topics mastered
+                      </span>
+                      <Link href={`/student/learn?subject=${s.id}`} className="font-medium text-rose-600 hover:underline">
+                        Learn
+                      </Link>
                       <Link href={`/student/tutor?subject=${s.id}`} className="font-medium text-rose-600 hover:underline">
                         Ask tutor
                       </Link>

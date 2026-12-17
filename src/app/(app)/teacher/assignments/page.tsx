@@ -9,7 +9,12 @@ import { formatDateTime } from '@/lib/utils'
 
 export const metadata = { title: 'Assignments' }
 
-export default async function TeacherAssignmentsPage() {
+export default async function TeacherAssignmentsPage({
+  searchParams
+}: {
+  searchParams: Promise<{ a?: string }>
+}) {
+  const params = await searchParams
   const profile = await requireRole('teacher')
   const assignments = await getTeacherAssignments(profile)
 
@@ -43,7 +48,7 @@ export default async function TeacherAssignmentsPage() {
                 <label className="label" htmlFor="assignment_id">
                   Class &amp; subject
                 </label>
-                <select id="assignment_id" name="assignment_id" className="input" required>
+                <select id="assignment_id" name="assignment_id" className="input" required defaultValue={assignments.some((x) => x.id === params.a) ? params.a : undefined}>
                   {assignments.map((a) => (
                     <option key={a.id} value={a.id}>
                       Class {a.grade} {a.className} {a.section} · {a.subjectName}

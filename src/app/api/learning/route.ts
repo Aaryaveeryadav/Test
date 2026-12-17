@@ -337,6 +337,7 @@ export async function POST(req: NextRequest) {
       const answerByQuestion = new Map(body.answers.map((a) => [a.question_id, a.value]))
       let score = 0
       const results = []
+      const mistakeRows: Record<string, unknown>[] = []
       const attemptRows: {
         student_id: string
         subject_id: string
@@ -357,6 +358,24 @@ export async function POST(req: NextRequest) {
           correct = gradeShortAnswer(q.model_answer ?? '', value)
         }
         if (correct) score += 1
+        if (!correct) {
+          // Mistake Notebook: one row per (student, question); a repeat miss
+          // refreshes the entry and reopens it for review.
+          mistakeRows.push({
+            student_id: profile.id,
+            subject_id: quiz.subject_id,
+            chapter_id: quiz.chapter_id,
+            topic_id: q.topic_id,
+            quiz_id: quiz.id,
+            question_id: q.id,
+            prompt: q.prompt.slice(0, 600),
+            expected: (q.options && q.correct_index !== null ? q.options[q.correct_index] : q.model_answer ?? '')?.slice(0, 400) ?? null,
+            given: value.slice(0, 400) || null,
+            explanation: (q.explanation ?? '').slice(0, 600) || null,
+            source: quiz.kind === 'pop' ? 'pop' : 'quiz',
+            resolved: false
+          })
+        }
         results.push({
           question_id: q.id,
           prompt: q.prompt,
@@ -382,6 +401,9 @@ export async function POST(req: NextRequest) {
         })
       }
       if (attemptRows.length > 0) await admin.from('practice_attempts').insert(attemptRows)
+      if (mistakeRows.length > 0) {
+        await admin.from('mistake_notebook').upsert(mistakeRows, { onConflict: 'student_id,question_id' })
+      }
 
       await admin
         .from('quizzes')

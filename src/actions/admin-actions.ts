@@ -5,6 +5,7 @@ import { requireRole } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { audit } from '@/lib/audit'
 import { genTempPassword, num, optStr, str } from '@/lib/form'
+import { currentAcademicYear } from '@/lib/utils'
 import type { ActionState } from '@/lib/types'
 
 /** Approve a pending access request → creates the auth user + trusted profile. */
@@ -185,7 +186,13 @@ export async function upsertSchoolClass(_prev: ActionState, formData: FormData):
   const classId = str(formData, 'class_id')
   const branchId = str(formData, 'branch_id')
   const section = str(formData, 'section') || 'A'
-  const academicYear = str(formData, 'academic_year') || String(new Date().getFullYear())
+  // Academic years use the "2026-2027" window format everywhere; accept a bare
+  // year ("2026") and convert it so the platform never stores mixed formats.
+  const ayRaw = str(formData, 'academic_year') || currentAcademicYear()
+  const academicYear = /^\d{4}$/.test(ayRaw) ? `${ayRaw}-${Number(ayRaw) + 1}` : ayRaw
+  if (!/^\d{4}-\d{4}$/.test(academicYear)) {
+    return { error: 'Academic year must look like 2026-2027.' }
+  }
   if (!classId) return { error: 'Choose a class.' }
   if (!branchId) return { error: 'Choose the branch for this section.' }
 

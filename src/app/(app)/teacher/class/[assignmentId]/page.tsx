@@ -62,13 +62,17 @@ export default async function ClassDashboard({ params }: { params: Promise<{ ass
     const p = computeTopicProgress(mine.map((a) => ({ topic_id: a.topic_id, correct: a.correct, created_at: a.created_at })))
     const values = Object.values(p).filter((v) => v.attempts > 0)
     const avg = values.length ? Math.round(values.reduce((sum, v) => sum + (v.pct ?? 0), 0) / values.length) : null
+    const topicIdsHere = new Set(chapters.flatMap((c) => c.topics.map((t) => t.id)))
+    const masteredHere = masteredByStudent.get(s.student_id)
+    const masteredCount = masteredHere ? [...masteredHere].filter((id) => topicIdsHere.has(id)).length : 0
     return {
       id: s.student_id,
       name: (s.profiles as unknown as { full_name: string } | null)?.full_name ?? '—',
       roll: (s.profiles as unknown as { roll_number: string | null } | null)?.roll_number ?? '—',
       email: (s.profiles as unknown as { email: string } | null)?.email ?? '—',
       attempts: mine.length,
-      avg
+      avg,
+      masteredCount
     }
   })
 
@@ -82,6 +86,31 @@ export default async function ClassDashboard({ params }: { params: Promise<{ ass
     .eq('school_class_id', assignment.schoolClassId)
     .eq('subject_id', assignment.subjectId)
   const deadlineMap = new Map((deadlineRows ?? []).map((d) => [d.topic_id, d.due_at]))
+
+  // Topic mastery ladder state for THIS class's students (same rows the
+  // student dashboard reads — one source of truth for progress).
+  const { data: ladderRows } = studentIds.size
+    ? await admin
+        .from('topic_progress')
+        .select('student_id, topic_id, status, last_score')
+        .eq('student_id', [...studentIds])
+    : { data: [] as never[] }
+  const masteredByStudent = new Map<string, Set<string>>()
+  for (const r of ladderRows ?? []) {
+    if (r.status !== 'mastered') continue
+    const set = masteredByStudent.get(r.student_id) ?? new Set<string>()
+    set.add(r.topic_id)
+    masteredByStudent.set(r.student_id, set)
+  }
+
+  // Estimated chapter completion = latest deadline among a chapter's topics.
+  const chapterCompletion = new Map<string, string>()
+  for (const c of chapters) {
+    const dues = c.topics.map((t) => deadlineMap.get(t.id)).filter((d): d is string => Boolean(d))
+    if (dues.length === c.topics.length && dues.length > 0) {
+      chapterCompletion.set(c.id, dues.sort().at(-1)!)
+    }
+  }
   const toLocalInput = (iso: string | null) => {
     if (!iso) return ''
     const d = new Date(iso)
@@ -121,7 +150,8 @@ export default async function ClassDashboard({ params }: { params: Promise<{ ass
                 <Th>Student</Th>
                 <Th>Roll</Th>
                 <Th>Attempts</Th>
-                <Th>Mastery</Th>
+                <Th>Practice accuracy</Th>
+                <Th>Topics mastered</Th>
                 <Th>Manage</Th>
               </tr>
             </thead>
@@ -137,6 +167,10 @@ export default async function ClassDashboard({ params }: { params: Promise<{ ass
                     </div>
                   </Td>
                   <Td>
+                    <span className="font-semibold text-emerald-700">{s.masteredCount}</span>
+                    <span className="text-xs text-slate-400"> / {allTopics.length}</span>
+                  </Td>
+                  <Td>
                     <RemoveStudentButton
                       action={teacherRemoveStudent}
                       assignmentId={assignment.id}
@@ -149,6 +183,11 @@ export default async function ClassDashboard({ params }: { params: Promise<{ ass
             </tbody>
           </table>
           {perStudent.length === 0 ? <EmptyState title="No students enrolled yet" /> : null}
+          <p className="mt-3 text-xs text-slate-400">
+            Practice accuracy = share of recorded answers that were correct. “Topics mastered” is from the mastery
+            ladder (easy → medium → hard passed at the school&apos;s mastery bar) — the exact same numbers students see
+            on their dashboard. Accuracy without mastery usually means the topic checks have not all been passed yet.
+          </p>
         </Card>
 
         <Card>
@@ -200,6 +239,26 @@ export default async function ClassDashboard({ params }: { params: Promise<{ ass
           progress pages. Chapter tests unlock for a student only after every topic is mastered, so deadlines help pace
           the chapter.
         </p>
+        {chapterCompletion.size > 0 ? (
+          <div className="mb-3 rounded-xl bg-slate-50 p-3 text-sm">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Estimated chapter completion</p>
+            <ul className="mt-1 space-y-0.5">
+              {chapters
+                .filter((c) => chapterCompletion.has(c.id))
+                .map((c) => (
+                  <li key={c.id} className="flex justify-between gap-2">
+                    <span className="text-slate-600">
+                      Ch {c.number}. {c.title}
+                    </span>
+                    <span className="font-semibold text-stone-700">≈ {formatDateTime(chapterCompletion.get(c.id)!)}</span>
+                  </li>
+                ))}
+            </ul>
+            <p className="mt-1 text-xs text-slate-400">
+              Estimated from your topic deadlines — a chapter completes when its last topic deadline passes.
+            </p>
+          </div>
+        ) : null}
         {allTopics.length === 0 ? (
           <EmptyState title="No topics yet" />
         ) : (
