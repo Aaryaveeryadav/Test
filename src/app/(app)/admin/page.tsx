@@ -18,7 +18,7 @@ export default async function AdminHome() {
   const students = (users ?? []).filter((u) => u.role === 'student').length
   const teachers = (users ?? []).filter((u) => u.role === 'teacher').length
   const inactive = (users ?? []).filter((u) => u.status !== 'active').length
-  const settings = (school?.settings ?? {}) as { ranking_enabled?: boolean; retention_days?: number }
+  const settings = (school?.settings ?? {}) as { retention_days?: number; mastery_threshold?: number }
 
   return (
     <>
@@ -41,12 +41,12 @@ export default async function AdminHome() {
         <CardTitle>School settings (managed by the platform administrator)</CardTitle>
         <ul className="space-y-1 text-sm text-slate-600">
           <li>
-            Class ranking: <strong>{settings.ranking_enabled ? 'Enabled' : 'Disabled'}</strong> — when enabled it stays
-            inside each class and is visible only to that class&apos;s teachers.
-          </li>
-          <li>
             Chat retention: <strong>{settings.retention_days ?? 90} days</strong> — tutor chats are deleted
             automatically after this window.
+          </li>
+          <li>
+            Mastery standard: <strong>{settings.mastery_threshold ?? 70}%</strong> quiz score per level — a topic is
+            mastered when the easy, medium and hard checks all meet this bar.
           </li>
         </ul>
         <p className="mt-2 text-xs text-slate-400">

@@ -34,7 +34,7 @@ export default async function AdminClassesPage() {
   {
     const { data: classes } = await admin
       .from('classes')
-      .select('id, grade, label, status, boards(name, code)')
+      .select('id, grade, label, status, boards(name)')
       .eq('status', 'active')
       .order('grade')
     const byBoard = new Map<string, { id: string; label: string; grade: number }[]>()

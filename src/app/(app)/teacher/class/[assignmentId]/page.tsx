@@ -3,7 +3,6 @@ import { notFound } from 'next/navigation'
 import { requireRole } from '@/lib/auth'
 import { getSubjectChapters, getTopicOverrideMap, requireTeacherAssignment } from '@/lib/data'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { getSchoolSettings } from '@/lib/data'
 import { attentionTopics, computeTopicProgress } from '@/lib/progress'
 import { BackLink, Card, CardTitle, EmptyState, MasteryBadge, PageHeader, ProgressBar, StatCard, Th, Td } from '@/components/ui'
 import { AddStudentForm, RemoveStudentButton } from '@/components/roster-forms'
@@ -19,7 +18,7 @@ export default async function ClassDashboard({ params }: { params: Promise<{ ass
   if (!assignment) notFound()
 
   const admin = createAdminClient()
-  const [{ data: students }, { data: attempts }, settings, chapters] = await Promise.all([
+  const [{ data: students }, { data: attempts }, chapters] = await Promise.all([
     admin
       .from('enrollments')
       .select('student_id, profiles(id, full_name, roll_number, email, status)')
@@ -30,7 +29,6 @@ export default async function ClassDashboard({ params }: { params: Promise<{ ass
       .select('student_id, topic_id, correct, created_at')
       .eq('subject_id', assignment.subjectId)
       .limit(2000),
-    getSchoolSettings(assignment.schoolId),
     getSubjectChapters(assignment.subjectId)
   ])
 
@@ -250,36 +248,6 @@ export default async function ClassDashboard({ params }: { params: Promise<{ ass
           <p className="text-sm text-slate-500">No assignments created yet.</p>
         )}
       </Card>
-
-      {settings.ranking_enabled ? (
-        <Card className="mt-6">
-          <CardTitle>Class ranking (enabled by your school)</CardTitle>
-          <p className="mb-2 text-xs text-slate-500">
-            Visible only to authorized staff of this class. Based on recorded attempts — not a measure of a student&apos;s worth.
-          </p>
-          <table className="w-full">
-            <thead>
-              <tr>
-                <Th>Position</Th>
-                <Th>Student</Th>
-                <Th>Average mastery</Th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {[...perStudent]
-                .filter((s) => s.avg !== null)
-                .sort((a, b) => (b.avg ?? 0) - (a.avg ?? 0))
-                .map((s, i) => (
-                  <tr key={s.id}>
-                    <Td>#{i + 1}</Td>
-                    <Td>{s.name}</Td>
-                    <Td>{s.avg}%</Td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </Card>
-      ) : null}
     </>
   )
 }

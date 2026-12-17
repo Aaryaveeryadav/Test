@@ -12,7 +12,6 @@ export interface StudentContext {
   schoolId: string
   schoolName: string
   boardName: string
-  boardCode: string
   grade: number
   schoolClassId: string
   className: string
@@ -42,7 +41,7 @@ export const getStudentContext = cache(async function getStudentContext(
         `school_class_id, school_classes!inner(
           id, section, academic_year, school_id,
           schools(name, status),
-          classes(id, grade, label, boards(name, code))
+          classes(id, grade, label, boards(name))
         )`
       )
       .eq('student_id', profile.id)
@@ -83,7 +82,6 @@ export const getStudentContext = cache(async function getStudentContext(
     schoolId: sc.school_id,
     schoolName: sc.schools.name,
     boardName: sc.classes.boards?.name ?? '—',
-    boardCode: sc.classes.boards?.code ?? '',
     grade: sc.classes.grade,
     schoolClassId: sc.id,
     className: sc.classes.label ?? `Class ${sc.classes.grade}`,
@@ -98,7 +96,7 @@ export const getStudentContext = cache(async function getStudentContext(
       `school_class_id, school_classes!inner(
         id, section, academic_year, school_id,
         schools(name, status),
-        classes(id, grade, label, boards(name, code)),
+        classes(id, grade, label, boards(name)),
         class_subjects(subjects(id, name, code, status))
       )`
     )

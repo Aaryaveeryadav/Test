@@ -21,7 +21,7 @@ export function TopBar({
   fullName,
   roleLabel,
   signOut,
-  boardCode,
+  boardName,
   grade,
   subjects,
   lang = 'en'
@@ -30,7 +30,7 @@ export function TopBar({
   fullName: string
   roleLabel: string
   signOut: () => Promise<void>
-  boardCode?: string | null
+  boardName?: string | null
   grade?: number | null
   subjects?: { id: string; name: string }[] | null
   lang?: Lang
@@ -101,10 +101,10 @@ export function TopBar({
         <div className="flex items-center gap-2">
           {isStudent && subjects && subjects.length > 0 ? (
             <>
-              {boardCode ? (
+              {boardName ? (
                 <span className="scope-select" title="Board">
                   <span className="scope-label">Board</span>
-                  <span className="scope-value">{boardCode}</span>
+                  <span className="scope-value">{boardName}</span>
                 </span>
               ) : null}
               {grade ? (
