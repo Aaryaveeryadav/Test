@@ -54,7 +54,7 @@ export default async function ChatPage({ params }: { params: Promise<{ chatId: s
         initialChapterId={chat.chapter_id}
         initialChatId={chat.id}
         initialMessages={(messages ?? []) as ChatMessageRow[]}
-        scopeInfo={{ schoolName: ctx.schoolName, boardName: ctx.boardName, className: `${ctx.className} ${ctx.section}` }}
+        scopeInfo={{ schoolName: ctx.schoolName, boardName: ctx.boardName, className: `${ctx.className} ${ctx.section}`, academicYear: ctx.academicYear }}
       />
     </PageHeader>
   )

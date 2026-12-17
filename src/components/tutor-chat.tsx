@@ -15,6 +15,7 @@ interface ScopeInfo {
   schoolName: string
   boardName: string
   className: string
+  academicYear?: string | null
 }
 
 export function TutorChat({
@@ -54,6 +55,21 @@ export function TutorChat({
       .then((d) => setModelOnline(Boolean(d?.ok)))
       .catch(() => setModelOnline(false))
   }, [])
+
+  // The scope selector in the top bar updates the URL (?subject=...), which
+  // changes initialSubjectId/initialChapterId props without remounting —
+  // state initializers only run once, so sync explicitly when they change.
+  const scopeKey = `${initialSubjectId ?? ''}:${initialChapterId ?? ''}`
+  const lastScopeRef = useRef(scopeKey)
+  useEffect(() => {
+    if (lastScopeRef.current === scopeKey) return
+    lastScopeRef.current = scopeKey
+    if (initialSubjectId) setSubjectId(initialSubjectId)
+    setChapterId(initialChapterId)
+    setChatId(null)
+    setMessages([])
+    setError(null)
+  }, [scopeKey, initialSubjectId, initialChapterId])
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight })
@@ -148,6 +164,7 @@ export function TutorChat({
               ['School', scopeInfo.schoolName],
               ['Board', scopeInfo.boardName],
               ['Class', scopeInfo.className],
+              ...(scopeInfo.academicYear ? ([['Academic year', scopeInfo.academicYear]] as [string, string][]) : []),
               ['Subject', subjectName],
               ['Chapter', chapterTitle ?? 'All chapters']
             ]}

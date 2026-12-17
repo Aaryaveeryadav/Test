@@ -63,7 +63,7 @@ export default async function TutorPage({
           initialChatId={null}
           initialMessages={[]}
           initialText={typeof params.q === 'string' ? params.q.slice(0, 2000) : ''}
-          scopeInfo={{ schoolName: ctx.schoolName, boardName: ctx.boardName, className: `${ctx.className} ${ctx.section}` }}
+          scopeInfo={{ schoolName: ctx.schoolName, boardName: ctx.boardName, className: `${ctx.className} ${ctx.section}`, academicYear: ctx.academicYear }}
         />
       </div>
     </PageHeader>
