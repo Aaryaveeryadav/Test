@@ -1,4 +1,4 @@
-/* Sahayak service worker — low-bandwidth friendly, honest offline behaviour.
+/* Kritin Sahayak service worker — low-bandwidth friendly, honest offline behaviour.
  *
  * Strategy:
  *  - Static assets (/_next/static, fonts, icons): cache-first, updated in the
@@ -8,7 +8,7 @@
  *  - /api/*: never cached. Tutor answers and data must come from the server.
  *  - POST requests: never intercepted.
  */
-const VERSION = 'sahayak-v1'
+const VERSION = 'kritin-sahayak-v1'
 const STATIC_CACHE = `${VERSION}-static`
 const PAGE_CACHE = `${VERSION}-pages`
 const OFFLINE_URL = '/offline.html'

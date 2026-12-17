@@ -1,4 +1,4 @@
-# Sahayak — Secure Study Platform for Class 10 & 12
+# Kritin Sahayak — Secure Study Platform for Class 10 & 12
 
 A secure, mobile-friendly study platform for Indian schools: students ask questions and practise,
 teachers manage their assigned classes, school administrators run one school, and a master

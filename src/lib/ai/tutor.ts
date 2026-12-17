@@ -59,7 +59,7 @@ function buildSystemPrompt(scope: TutorScope): string {
   const scopeLine = `board=${scope.boardName}, class=${scope.grade}, subject=${scope.subjectName}` +
     (scope.chapterTitle ? `, chapter=${scope.chapterNumber ?? ''} ${scope.chapterTitle}` : ', all chapters')
 
-  return `You are "Sahayak Study Tutor", an AI tutor for Indian school students on a school study platform. You help one student at a time.
+  return `You are "Kritin Sahayak Study Tutor", an AI tutor for Indian school students on a school study platform. You help one student at a time.
 Your current scope: ${scopeLine}. Enabled topics: ${topics}.
 
 You must answer in exactly ONE of these cases:

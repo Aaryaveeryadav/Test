@@ -50,7 +50,7 @@ export default function PrivacyPage() {
     <main id="main" className="mx-auto min-h-dvh w-full max-w-3xl px-4 py-10">
       <h1 className="text-2xl font-extrabold tracking-tight">Privacy notice</h1>
       <p className="mt-2 text-sm text-slate-600">
-        Plain-language summary of what the Sahayak study platform stores, why, who can see it, and how it can be
+        Plain-language summary of what the Kritin Sahayak study platform stores, why, who can see it, and how it can be
         deleted. This is a product privacy summary — schools remain responsible for their own compliance review under
         applicable law (including India&apos;s DPDP Act) before going live with real students.
       </p>

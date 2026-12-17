@@ -15,7 +15,7 @@ export default async function LoginPage({
       <div className="w-full max-w-sm">
         <div className="mb-6 text-center">
           <GraduationCap className="mx-auto h-10 w-10 text-rose-600" />
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight">Sign in to Sahayak</h1>
+          <h1 className="mt-2 text-2xl font-extrabold tracking-tight">Sign in to Kritin Sahayak</h1>
           <p className="mt-1 text-sm text-slate-500">
             One login for everyone — students, teachers and administrators. Your role comes from your account.
           </p>
