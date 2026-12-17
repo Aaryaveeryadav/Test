@@ -11,6 +11,8 @@ import type { Profile } from '@/lib/types'
 export interface StudentContext {
   schoolId: string
   schoolName: string
+  /** School code, used to flag demo-seeded schools in the UI. */
+  schoolCode: string | null
   boardName: string
   grade: number
   schoolClassId: string
@@ -46,7 +48,7 @@ export const getStudentContext = cache(async function getStudentContext(
       .from('school_classes')
       .select(
         `id, section, academic_year, school_id,
-         schools(name, status),
+         schools(name, status, code),
          classes(id, grade, label, boards(name)),
          class_subjects(subjects(id, name, code, status))`
       )
@@ -60,7 +62,7 @@ export const getStudentContext = cache(async function getStudentContext(
           section: string
           academic_year: string
           school_id: string
-          schools: { name: string; status: string }
+          schools: { name: string; status: string; code: string | null }
           classes: { id: string; grade: number; label: string | null; boards: { name: string } | null }
           class_subjects: { subjects: { id: string; name: string; code: string; status: string } | null }[] | null
         }
@@ -73,6 +75,7 @@ export const getStudentContext = cache(async function getStudentContext(
     return {
       schoolId: sc.school_id,
       schoolName: 'Open study',
+      schoolCode: sc.schools.code ?? null,
       boardName: sc.classes.boards?.name ?? '—',
       grade: sc.classes.grade,
       schoolClassId: sc.id,
@@ -104,7 +107,7 @@ export const getStudentContext = cache(async function getStudentContext(
       section: string
       academic_year: string
       school_id: string
-      schools: { name: string; status: string }
+      schools: { name: string; status: string; code: string | null }
       classes: { id: string; grade: number; label: string | null; boards: { name: string; code: string } | null }
     }
     if (lsc.schools.status !== 'active') return null
@@ -125,13 +128,14 @@ export const getStudentContext = cache(async function getStudentContext(
       section: string
       academic_year: string
       school_id: string
-      schools: { name: string; status: string }
+      schools: { name: string; status: string; code: string | null }
       classes: { id: string; grade: number; label: string | null; boards: { name: string; code: string } | null }
     },
     subjects: { id: string; name: string; code: string }[]
   ): StudentContext => ({
     schoolId: sc.school_id,
     schoolName: sc.schools.name,
+    schoolCode: sc.schools.code ?? null,
     boardName: sc.classes.boards?.name ?? '—',
     grade: sc.classes.grade,
     schoolClassId: sc.id,
@@ -166,7 +170,7 @@ export const getStudentContext = cache(async function getStudentContext(
     section: string
     academic_year: string
     school_id: string
-    schools: { name: string; status: string }
+    schools: { name: string; status: string; code: string | null }
     classes: { id: string; grade: number; label: string | null; boards: { name: string; code: string } | null }
     class_subjects: { subjects: { id: string; name: string; code: string; status: string } | null }[] | null
   }

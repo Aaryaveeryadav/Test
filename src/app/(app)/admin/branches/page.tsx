@@ -48,7 +48,7 @@ export default async function BranchesPage() {
           {(branches ?? []).length === 0 ? (
             <EmptyState title="No branches yet" hint="Create your first branch — new class sections need one." />
           ) : (
-            <div className="overflow-x-auto">
+            <div className="table-wrap">
               <table className="w-full min-w-[480px]">
                 <thead>
                   <tr>

@@ -268,7 +268,7 @@ export default async function ProgressPage() {
       {(quizRows ?? []).length > 0 ? (
         <Card className="mt-6">
           <CardTitle>Recent quiz &amp; test results</CardTitle>
-          <div className="overflow-x-auto">
+          <div className="table-wrap">
             <table className="w-full min-w-[480px]">
               <thead>
                 <tr>

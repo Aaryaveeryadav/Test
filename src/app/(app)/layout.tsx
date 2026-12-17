@@ -10,11 +10,18 @@ import { ROLE_LABEL } from '@/lib/types'
 import { LANG_COOKIE, resolveLang } from '@/lib/i18n'
 import { HelpAgent } from '@/components/help-agent'
 
+/** Demo-seeded school (code DEMO100 or a name containing "Demo") — shows a small demo-data chip in the nav. */
+function isDemoSchoolRow(code: string | null, name: string | null | undefined): boolean {
+  if (code && code.toUpperCase() === 'DEMO100') return true
+  return Boolean(name && /demo/i.test(name))
+}
+
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const profile = await requireProfile()
   const lang = resolveLang((await cookies()).get(LANG_COOKIE)?.value)
 
   let schoolName: string | null = null
+  let isDemoSchool = false
   let studentCtx: Awaited<ReturnType<typeof getStudentContext>> = null
 
   if (profile.role === 'student') {
@@ -23,23 +30,26 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     studentCtx = await getStudentContext(profile)
     if (studentCtx?.schoolName) {
       schoolName = studentCtx.schoolName
+      isDemoSchool = isDemoSchoolRow(studentCtx.schoolCode, studentCtx.schoolName)
     } else if (profile.school_id) {
       const admin = createAdminClient()
       const { data: school } = await admin
         .from('schools')
-        .select('name, status')
+        .select('name, status, code')
         .eq('id', profile.school_id)
         .maybeSingle()
       schoolName = school ? `${school.name}${school.status === 'suspended' ? ' (suspended)' : ''}` : null
+      isDemoSchool = isDemoSchoolRow(school?.code ?? null, school?.name ?? null)
     }
   } else if (profile.school_id) {
     const admin = createAdminClient()
     const { data: school } = await admin
       .from('schools')
-      .select('name, status')
+      .select('name, status, code')
       .eq('id', profile.school_id)
       .maybeSingle()
     schoolName = school ? `${school.name}${school.status === 'suspended' ? ' (suspended)' : ''}` : null
+    isDemoSchool = isDemoSchoolRow(school?.code ?? null, school?.name ?? null)
   }
 
   return (
@@ -49,6 +59,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         fullName={profile.full_name}
         roleLabel={ROLE_LABEL[profile.role]}
         schoolName={schoolName}
+        isDemoSchool={isDemoSchool}
         signOut={signOutAction}
         subjectCount={studentCtx?.subjects.length ?? null}
         lang={lang}

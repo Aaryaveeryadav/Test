@@ -60,7 +60,7 @@ export default async function MasterPeoplePage() {
 
       <Card className="mt-6">
         <CardTitle>All accounts</CardTitle>
-        <div className="overflow-x-auto">
+        <div className="table-wrap">
           <table className="w-full min-w-[720px]">
             <thead>
               <tr>

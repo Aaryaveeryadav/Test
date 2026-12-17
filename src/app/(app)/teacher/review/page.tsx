@@ -246,8 +246,8 @@ export default async function ReviewPage({
                 href={`/teacher/review${q.toString() ? `?${q.toString()}` : ''}`}
                 className={
                   statusFilter === f.key || (statusFilter === 'all' && f.key === 'all')
-                    ? 'rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white'
-                    : 'rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200'
+                    ? 'pill-active'
+                    : 'pill-idle'
                 }
               >
                 {f.label}
@@ -259,7 +259,7 @@ export default async function ReviewPage({
           <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-slate-400">Class</span>
           <Link
             href={`/teacher/review${params.status ? `?status=${params.status}` : ''}`}
-            className={!classFilter ? 'rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white' : 'rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600'}
+            className={!classFilter ? 'pill-active' : 'pill-idle'}
           >
             All
           </Link>
@@ -272,7 +272,7 @@ export default async function ReviewPage({
               <Link
                 key={a.id}
                 href={`/teacher/review?${q.toString()}`}
-                className={classFilter === a.id ? 'rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white' : 'rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200'}
+                className={classFilter === a.id ? 'pill-active' : 'pill-idle'}
               >
                 Cl {a.grade}{a.className ? ` ${a.className}` : ''} {a.section} · {a.subjectName}
               </Link>
@@ -291,7 +291,7 @@ export default async function ReviewPage({
               <Link
                 key={f.key || 'any'}
                 href={`/teacher/review${q.toString() ? `?${q.toString()}` : ''}`}
-                className={(labelFilter ?? '') === f.key ? 'rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white' : 'rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200'}
+                className={(labelFilter ?? '') === f.key ? 'pill-active' : 'pill-idle'}
               >
                 {f.label}
               </Link>

@@ -70,3 +70,12 @@ export function masteryLabel(pct: number | null): string {
   if (pct >= 25) return 'Needs practice'
   return 'Needs attention'
 }
+
+/**
+ * Demo seed rows carry a trailing " [DEMO]" marker. The database is cleaned by
+ * migration 20251126000010, but older cached/derived text can still contain
+ * the marker — strip it at render time so it never reaches students.
+ */
+export function stripDemoSuffix(text: string | null | undefined): string {
+  return (text ?? '').replace(/\s*\[DEMO\]\s*$/i, '').trimEnd()
+}
