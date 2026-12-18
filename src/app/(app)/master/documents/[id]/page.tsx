@@ -14,7 +14,7 @@ export default async function DocumentReviewPage({ params }: { params: Promise<{
 
   const { data: doc } = await admin
     .from('documents')
-    .select('id, title, kind, status, page_count, subject_id, chapter_id, created_at')
+    .select('id, title, kind, status, page_count, subject_id, chapter_id, created_at, ai_meta')
     .eq('id', id)
     .maybeSingle()
   if (!doc) notFound()
@@ -67,6 +67,100 @@ export default async function DocumentReviewPage({ params }: { params: Promise<{
           {pending > 0 ? <Badge tone="amber">{pending} pages pending review</Badge> : null}
         </div>
       </PageHeader>
+
+      {(() => {
+        const intel = doc.ai_meta as {
+          title?: string | null
+          chapter_number?: number | null
+          chapter_title?: string | null
+          subject_guess?: string | null
+          topics?: string[]
+          key_terms?: string[]
+          suggested_questions?: { question_no: string; text: string }[]
+          source?: 'ai' | 'heuristic'
+          generated_at?: string
+          notes?: string | null
+        } | null
+        if (!intel) return null
+        return (
+          <Card className="mb-4">
+            <CardTitle>
+              AI-extracted information{' '}
+              <Badge tone={intel.source === 'ai' ? 'emerald' : 'slate'}>
+                {intel.source === 'ai' ? 'local model' : 'built-in detection'}
+              </Badge>
+            </CardTitle>
+            <p className="mb-3 text-sm text-slate-600">
+              Identified automatically when the text was extracted. Suggestions are stored only — confirm each one
+              before it enters the curriculum: rename the document, create topics in Curriculum, or copy question text
+              into PYQs. {intel.notes ? <em>{intel.notes}</em> : null}
+            </p>
+            <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+              {intel.title ? (
+                <div>
+                  <dt className="font-semibold text-slate-500">Document name</dt>
+                  <dd>{intel.title}</dd>
+                </div>
+              ) : null}
+              {intel.chapter_title || intel.chapter_number ? (
+                <div>
+                  <dt className="font-semibold text-slate-500">Chapter guess</dt>
+                  <dd>{[intel.chapter_number, intel.chapter_title].filter((v) => v != null).join('. ')}</dd>
+                </div>
+              ) : null}
+              {intel.subject_guess ? (
+                <div>
+                  <dt className="font-semibold text-slate-500">Subject guess</dt>
+                  <dd>{intel.subject_guess}</dd>
+                </div>
+              ) : null}
+              {intel.generated_at ? (
+                <div>
+                  <dt className="font-semibold text-slate-500">Generated</dt>
+                  <dd>{new Date(intel.generated_at).toLocaleString('en-IN')}</dd>
+                </div>
+              ) : null}
+            </dl>
+            {intel.topics?.length ? (
+              <div className="mt-3">
+                <p className="mb-1 text-sm font-semibold text-slate-500">Topics / sections ({intel.topics.length})</p>
+                <ul className="list-inside list-disc text-sm text-slate-700">
+                  {intel.topics.slice(0, 12).map((t, i) => (
+                    <li key={i}>{t}</li>
+                  ))}
+                </ul>
+                {intel.topics.length > 12 ? <p className="mt-1 text-xs text-slate-400">+{intel.topics.length - 12} more…</p> : null}
+              </div>
+            ) : null}
+            {intel.key_terms?.length ? (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {intel.key_terms.map((t, i) => (
+                  <span key={i} className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                    {t}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+            {intel.suggested_questions?.length ? (
+              <div className="mt-3">
+                <p className="mb-1 text-sm font-semibold text-slate-500">
+                  Questions detected ({intel.suggested_questions.length}) — copy into PYQs after checking
+                </p>
+                <ol className="list-inside list-decimal space-y-1 text-sm text-slate-700">
+                  {intel.suggested_questions.slice(0, 8).map((q, i) => (
+                    <li key={i}>
+                      <span className="font-semibold">Q{q.question_no}.</span> {q.text}
+                    </li>
+                  ))}
+                </ol>
+                {intel.suggested_questions.length > 8 ? (
+                  <p className="mt-1 text-xs text-slate-400">+{intel.suggested_questions.length - 8} more…</p>
+                ) : null}
+              </div>
+            ) : null}
+          </Card>
+        )
+      })()}
 
       <Card className="mb-4">
         <CardTitle>Pipeline</CardTitle>

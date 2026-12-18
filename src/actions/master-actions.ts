@@ -7,6 +7,7 @@ import { audit } from '@/lib/audit'
 import { num, optStr, str } from '@/lib/form'
 import { syncPyqChunk, removePyqChunk, indexDocumentPages } from '@/lib/rag-sync'
 import { extractPdfPages, topicTitlesFromPages } from '@/lib/pdf'
+import { extractDocumentIntelligence } from '@/lib/ai/doc-intel'
 import type { ActionState } from '@/lib/types'
 
 // ---------------------------------------------------------------------------
@@ -402,7 +403,7 @@ export async function extractDocument(_prev: ActionState, formData: FormData): P
   const admin = createAdminClient()
   const { data: doc } = await admin
     .from('documents')
-    .select('id, storage_path, status')
+    .select('id, storage_path, status, kind')
     .eq('id', docId)
     .maybeSingle()
   if (!doc) return fail('Document not found.')
@@ -436,6 +437,28 @@ export async function extractDocument(_prev: ActionState, formData: FormData): P
   await admin.from('document_pages').insert(rows)
   await admin.from('documents').update({ status: 'extracted', page_count: pageCount }).eq('id', doc.id)
 
+  // Document intelligence: identify title / chapter / topics / (for PYQ papers)
+  // questions with the local model, falling back to built-in detection when the
+  // model is unavailable. Stored on the row (documents.ai_meta) for the review
+  // screen; nothing is applied to the curriculum until a teacher confirms it.
+  let intelNote = ''
+  try {
+    const intel = await extractDocumentIntelligence({
+      pages,
+      kind: doc.kind,
+      subjectName: null
+    })
+    await admin.from('documents').update({ ai_meta: intel }).eq('id', doc.id)
+    intelNote =
+      intel.source === 'ai'
+        ? ` AI identified ${intel.topics.length} topic${intel.topics.length === 1 ? '' : 's'}` +
+          (intel.suggested_questions.length ? ` and ${intel.suggested_questions.length} question${intel.suggested_questions.length === 1 ? '' : 's'}` : '') +
+          ' — review them on this page.'
+        : ' (Local model unavailable — built-in heading detection used.)'
+  } catch (err) {
+    console.error('doc_intelligence_store_failed', (err as Error).message)
+  }
+
   await audit({
     action: 'documents.extracted',
     entity: 'documents',
@@ -445,7 +468,7 @@ export async function extractDocument(_prev: ActionState, formData: FormData): P
   revalidatePath(`/master/documents/${doc.id}`)
   revalidatePath('/master/documents')
   return {
-    success: `Extracted ${pageCount} pages. Pages with no text layer were marked "needs OCR" — review and edit them or type the content before approving.`
+    success: `Extracted ${pageCount} pages${intelNote}. Pages with no text layer were marked "needs OCR" — review and edit them or type the content before approving.`
   }
 }
 
@@ -595,6 +618,18 @@ export async function uploadChapterPdf(_prev: ActionState, formData: FormData): 
     .select('id')
     .single()
   if (docErr || !doc) return fail('Could not record the document.')
+
+  // Same document-intelligence pass as the master upload flow (best-effort).
+  try {
+    const intel = await extractDocumentIntelligence({
+      pages: result.pages,
+      kind: 'textbook',
+      knownChapterTitle: `${chapter.number}. ${chapter.title}`
+    })
+    await admin.from('documents').update({ ai_meta: intel }).eq('id', doc.id)
+  } catch (err) {
+    console.error('chapter_doc_intelligence_failed', (err as Error).message)
+  }
 
   const pageRows = result.pages.map((content, i) => ({
     document_id: doc.id,
