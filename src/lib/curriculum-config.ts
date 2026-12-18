@@ -45,7 +45,7 @@ export const CURRICULUM_ENTITIES: Record<string, EntityDef> = {
     childEntity: 'subjects',
     fields: [
       { name: 'board_id', label: 'Board', type: 'select', required: true, ref: 'boards' },
-      { name: 'grade', label: 'Class number (1–14)', type: 'number', required: true },
+      { name: 'grade', label: 'Class (1–12)', type: 'number', required: true },
       { name: 'label', label: 'Label (optional)', type: 'text' }
     ],
     listColumns: [
