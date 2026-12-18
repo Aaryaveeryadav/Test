@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import { requireRole } from '@/lib/auth'
 import { getSubjectChapters, getTeacherAssignments, getTopicOverrideMap } from '@/lib/data'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { ActionForm } from '@/components/action-form'
 import { Badge, Card, CardTitle, EmptyState, PageHeader } from '@/components/ui'
 import { setTopicOverride } from '@/actions/teacher-actions'
@@ -34,10 +35,19 @@ export default async function TopicsPage({
   }
 
   const current = assignments.find((a) => a.id === params.a) ?? assignments[0]
-  const [chapters, overrides] = await Promise.all([
+  const admin = createAdminClient()
+  const [chapters, overrides, pyqRows] = await Promise.all([
     getSubjectChapters(current.subjectId),
-    getTopicOverrideMap(current.schoolClassId, current.subjectId)
+    getTopicOverrideMap(current.schoolClassId, current.subjectId),
+    // Historical exam evidence: how many uploaded previous-year questions exist
+    // per chapter of this subject — shown so teachers set exam priorities from
+    // real data (and so students' exam plans stay explainable).
+    admin.from('pyqs').select('chapter_id').eq('subject_id', current.subjectId)
   ])
+  const pyqByChapter = new Map<string, number>()
+  for (const row of pyqRows.data ?? []) {
+    if (row.chapter_id) pyqByChapter.set(row.chapter_id, (pyqByChapter.get(row.chapter_id) ?? 0) + 1)
+  }
 
   return (
     <>
@@ -65,8 +75,10 @@ export default async function TopicsPage({
       </Card>
 
       <p className="mb-4 text-sm text-slate-500">
-        Emphasized topics are highlighted to students; excluded topics are hidden from their syllabus and ignored by
-        the tutor.
+        Emphasized topics are highlighted to students, hidden-or-shown in their syllabus when excluded/included, and —
+        for exam preparation — <strong>raise the priority of those topics in students&apos; exam plans</strong> (shown to
+        students as &quot;marked important by your teacher&quot;). Excluded topics are ignored by the tutor and never
+        scheduled.
       </p>
 
       {chapters.length === 0 ? (
@@ -90,6 +102,7 @@ export default async function TopicsPage({
                     </span>
                     <span className="shrink-0 text-xs text-slate-400">
                       {c.topics.length} topics{flagged ? ` · ${flagged} emphasized` : ''}{excluded ? ` · ${excluded} excluded` : ''}
+                      {(pyqByChapter.get(c.id) ?? 0) > 0 ? ` · ${pyqByChapter.get(c.id)} uploaded PYQs` : ''}
                     </span>
                   </summary>
                   <div className="border-t border-stone-100 px-3 py-2.5">

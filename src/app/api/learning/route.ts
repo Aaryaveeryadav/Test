@@ -473,6 +473,14 @@ export async function POST(req: NextRequest) {
         }
         progress = { level: nextLevel, status, next_step: nextStep }
 
+        // Exam prep hook: fold the fresh quiz evidence into any active exam
+        // plan for this subject (low score → re-prioritised). Best-effort and
+        // scoped to the signed-in student's own plans.
+        if (quiz.subject_id) {
+          const { afterExamPlanQuizSubmit } = await import('@/actions/exam-actions')
+          await afterExamPlanQuizSubmit(profile.id, quiz.subject_id)
+        }
+
         // Persist clearly-defined learning events (badge inputs are real
         // records, not heuristics):
         //   comeback           — a topic that was needs_review is mastered again
