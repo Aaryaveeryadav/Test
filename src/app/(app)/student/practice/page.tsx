@@ -36,7 +36,7 @@ export default async function PracticePage({
   const admin = createAdminClient()
   const pyqQuery = admin
     .from('pyqs')
-    .select('id, year, exam, question_no, question_text, marks, chapter_id, chapters(number, title)')
+    .select('id, year, exam, question_no, question_text, answer_text, marks, chapter_id, chapters(number, title)')
     .eq('subject_id', subjectId)
     .eq('status', 'active')
     .order('year', { ascending: false })
@@ -127,6 +127,7 @@ export default async function PracticePage({
                       <input type="hidden" name="topic_id" value={n.topic_id ?? ''} />
                       <input type="hidden" name="source" value="teacher_question" />
                       <input type="hidden" name="question_ref" value={n.id} />
+                      <input type="hidden" name="question_text" value={n.title} />
                       <input type="hidden" name="correct" value="true" />
                     </ActionForm>
                     <ActionForm action={saveAttempt} submitLabel="Couldn't solve — needs practice" className="inline">
@@ -135,6 +136,7 @@ export default async function PracticePage({
                       <input type="hidden" name="topic_id" value={n.topic_id ?? ''} />
                       <input type="hidden" name="source" value="teacher_question" />
                       <input type="hidden" name="question_ref" value={n.id} />
+                      <input type="hidden" name="question_text" value={n.title} />
                       <input type="hidden" name="correct" value="false" />
                     </ActionForm>
                   </div>
@@ -177,6 +179,8 @@ export default async function PracticePage({
                       <input type="hidden" name="chapter_id" value={q.chapter_id ?? ''} />
                       <input type="hidden" name="source" value="pyq" />
                       <input type="hidden" name="question_ref" value={`PYQ ${q.year} ${q.question_no ?? ''}`} />
+                      <input type="hidden" name="question_text" value={q.question_text} />
+                      <input type="hidden" name="expected_text" value={q.answer_text ?? ''} />
                       <input type="hidden" name="correct" value="true" />
                     </ActionForm>
                     <ActionForm action={saveAttempt} submitLabel="Couldn't solve — needs practice" className="inline">
@@ -184,6 +188,8 @@ export default async function PracticePage({
                       <input type="hidden" name="chapter_id" value={q.chapter_id ?? ''} />
                       <input type="hidden" name="source" value="pyq" />
                       <input type="hidden" name="question_ref" value={`PYQ ${q.year} ${q.question_no ?? ''}`} />
+                      <input type="hidden" name="question_text" value={q.question_text} />
+                      <input type="hidden" name="expected_text" value={q.answer_text ?? ''} />
                       <input type="hidden" name="correct" value="false" />
                     </ActionForm>
                   </div>

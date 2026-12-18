@@ -162,6 +162,26 @@ export interface NextAction {
 const LEVEL_LABEL: Record<string, string> = { easy: 'easy', medium: 'medium', hard: 'hard', mastered: 'hard' }
 
 /**
+ * Time ESTIMATES (never guarantees) built from a simple, stated model:
+ * each remaining ladder level = ~2.5 min reading the explanation + ~1.5 min
+ * answering its short check = ~4 min; a review pass adds one re-read of the
+ * previous explanation. Estimates are shown with an "≈" and the word
+ * "estimate" in the UI so students treat them as planning aids.
+ */
+export function estimateTopicMinutes(
+  status: string | undefined,
+  level: string | undefined,
+  purpose: 'learn' | 'revise' | 'test' | 'practice' = 'learn'
+): number {
+  const LEVELS_LEFT: Record<string, number> = { easy: 3, medium: 2, hard: 1, mastered: 0 }
+  if (purpose === 'test') return 15 // chapter test: ~2 min per topic, min 10 (page clamps 10–30)
+  if (purpose === 'practice') return 10 // a short set of previous-year questions
+  if (status === 'needs_review') return 6 // re-read explanation + retry the failed check
+  if (status === 'mastered') return 5 // spaced refresh: skim + one re-check
+  return Math.max(4, Math.min(16, (LEVELS_LEFT[level ?? 'easy'] ?? 3) * 4))
+}
+
+/**
  * ONE recommended next step. Priority:
  *   1. overdue deadline (not mastered) — catch up
  *   2. needs_review topic — revise with a different explanation
@@ -190,7 +210,7 @@ export function computeNextAction(opts: {
       subjectName: overdue.subjectName,
       detail: `${overdue.chapterTitle} · ${LEVEL_LABEL[byId.get(overdue.id)?.level ?? 'easy']} level`,
       reason: 'A topic your teacher set a deadline for — catch up before it slips further.',
-      estMinutes: 10,
+      estMinutes: estimateTopicMinutes(byId.get(overdue.id)?.status, byId.get(overdue.id)?.level),
       cta: 'Catch up now'
     }
   }
@@ -204,7 +224,7 @@ export function computeNextAction(opts: {
       subjectName: needsReview.subjectName,
       detail: `${needsReview.chapterTitle} · last check ${needsReview ? byId.get(needsReview.id)?.last_score ?? '—' : '—'}%`,
       reason: 'You missed the last level check here — the tutor will explain it differently this time.',
-      estMinutes: 8,
+      estMinutes: estimateTopicMinutes('needs_review', byId.get(needsReview.id)?.level, 'revise'),
       cta: 'Revise this topic'
     }
   }
@@ -222,7 +242,7 @@ export function computeNextAction(opts: {
       subjectName: inProgress.subjectName,
       detail: `${inProgress.chapterTitle} · next: ${p.level === 'medium' ? 'medium' : 'hard'} level check`,
       reason: 'You are part-way up the mastery ladder — one more level and this topic is done.',
-      estMinutes: 10,
+      estMinutes: estimateTopicMinutes(p.status, p.level),
       cta: 'Continue learning'
     }
   }
@@ -236,7 +256,7 @@ export function computeNextAction(opts: {
       subjectName: chapterDone.subjectName,
       detail: 'All topics mastered — the chapter test is ready.',
       reason: 'You finished every topic in this chapter, so its test just unlocked.',
-      estMinutes: 15,
+      estMinutes: estimateTopicMinutes(undefined, undefined, 'test'),
       cta: 'Take the chapter test'
     }
   }
@@ -250,7 +270,7 @@ export function computeNextAction(opts: {
       subjectName: fresh.subjectName,
       detail: `${fresh.chapterTitle} · starts at easy level`,
       reason: opts.attemptCount === 0 ? 'A friendly first topic — the tutor teaches it step by step.' : 'Next topic in your syllabus.',
-      estMinutes: 12,
+      estMinutes: estimateTopicMinutes(undefined, 'easy'),
       cta: 'Start learning'
     }
   }
@@ -295,7 +315,7 @@ export function computeRevisionQueue(opts: {
   for (const t of topics) {
     const p = byId.get(t.id)
     if (p?.status === 'needs_review') {
-      items.push({ topic: t, reason: 'Missed your last level check — retry with a different explanation.', estMinutes: 8 })
+      items.push({ topic: t, reason: 'Missed your last level check — retry with a different explanation.', estMinutes: estimateTopicMinutes('needs_review', p.level, 'revise') })
     }
   }
   for (const t of topics) {
@@ -307,7 +327,7 @@ export function computeRevisionQueue(opts: {
       items.push({
         topic: t,
         reason: `Mastered ${Math.floor(ageDays)} days ago — a quick refresh keeps it fresh.`,
-        estMinutes: 5
+        estMinutes: estimateTopicMinutes('mastered', p.level, 'revise')
       })
     }
   }
@@ -315,7 +335,7 @@ export function computeRevisionQueue(opts: {
     const t = topics.find((x) => x.id === d.topic_id)
     const days = Math.ceil((new Date(d.due_at).getTime() - now) / 86_400_000)
     if (t && byId.get(t.id)?.status !== 'mastered' && days > 0 && days <= 7) {
-      items.push({ topic: t, reason: `Deadline in ${days} day${days === 1 ? '' : 's'} — not mastered yet.`, estMinutes: 10 })
+      items.push({ topic: t, reason: `Deadline in ${days} day${days === 1 ? '' : 's'} — not mastered yet.`, estMinutes: estimateTopicMinutes(byId.get(t.id)?.status, byId.get(t.id)?.level) })
     }
   }
   return items.slice(0, opts.limit ?? 4)

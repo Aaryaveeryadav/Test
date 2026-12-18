@@ -10,10 +10,11 @@ import { formatDate } from '@/lib/utils'
 export const metadata = { title: 'Mistake notebook' }
 
 /**
- * Mistake Notebook — every quiz/pop-quiz question the student answered
- * incorrectly, kept as a private review set. Shows why the answer was wrong
- * (expected answer + the tutor's explanation) and links back to the topic so
- * the student can re-learn it. Corrected mistakes stay under "Conquered".
+ * Mistake Notebook — every question the student answered incorrectly (level
+ * checks, pop quizzes, and self-marked practice misses), kept as a private
+ * review set. Shows the expected answer and explanation when available and
+ * links back to the topic so the student can re-learn it. Corrected mistakes
+ * stay under "Conquered"; re-missing a conquered question reopens it.
  */
 export default async function MistakesPage() {
   const profile = await requireRole('student')
@@ -43,7 +44,7 @@ export default async function MistakesPage() {
     <>
       <PageHeader
         title="Mistake notebook"
-        subtitle="Questions you answered wrong in level checks and pop quizzes — kept private to you. Revisit them as short review sets until every one is conquered."
+        subtitle="Questions you answered wrong — in level checks, pop quizzes, and practice — kept private to you. Revisit them as short review sets until every one is conquered."
       />
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -56,7 +57,7 @@ export default async function MistakesPage() {
         <Card className="mt-6">
           <EmptyState
             title="Your notebook is empty 🎉"
-            hint="When you miss a question in a level check or pop quiz, it lands here with the correct answer and why — so nothing stays a mystery."
+            hint="When you miss a question — in a level check, pop quiz, or practice — it lands here with the expected answer and why, so nothing stays a mystery."
           />
         </Card>
       ) : null}

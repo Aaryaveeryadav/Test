@@ -373,6 +373,11 @@ export default async function ProgressPage() {
             bit more). A strong accuracy means your answers are right <em>right now</em>.
           </li>
           <li>
+            <strong>Percentages on every page come from one place</strong> — your mastery ladder (easy → medium → hard →
+            mastered). The learning path, subject pages and dashboard all show the same ladder position for a topic, so
+            numbers always agree.
+          </li>
+          <li>
             <strong>Topic mastery</strong> — earned, not scored: you master a topic by passing the level check at{' '}
             <em>easy, then medium, then hard</em>, each at {settings.mastery_threshold}% or above. That is why a strong
             practice score can sit alongside “still learning” — you have not climbed all three rungs yet.

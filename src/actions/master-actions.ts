@@ -241,6 +241,23 @@ export async function upsertCurriculumEntity(_prev: ActionState, formData: FormD
           marks: int('marks', false, 1, 100),
           answer_text: text('answer_text', false, 5000)
         }
+        // Server-side ownership check: the chosen chapter must exist, be
+        // active, and belong to the SAME subject — a mismatched or invalid
+        // chapter_id is rejected here, never trusted from the client.
+        if (payload.chapter_id) {
+          const { data: pyqChapter } = await admin
+            .from('chapters')
+            .select('id, subject_id, status')
+            .eq('id', payload.chapter_id)
+            .maybeSingle()
+          if (!pyqChapter) return fail('Selected chapter does not exist — refresh the list and try again.')
+          if (pyqChapter.subject_id !== payload.subject_id) {
+            return fail('That chapter belongs to a different subject — choose a chapter of the same subject.')
+          }
+          if (pyqChapter.status !== 'active') {
+            return fail('That chapter is archived — choose an active chapter.')
+          }
+        }
         row = id ? await admin.from('pyqs').update(payload).eq('id', id).select().single().then((r) => r.data)
           : await admin.from('pyqs').insert(payload).select().single().then((r) => r.data)
         if (row) {

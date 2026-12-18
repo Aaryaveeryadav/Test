@@ -53,6 +53,8 @@ export async function saveAttempt(_prev: ActionState, formData: FormData): Promi
   const topicId = optStr(formData, 'topic_id')
   const source = str(formData, 'source') || 'pyq'
   const questionRef = optStr(formData, 'question_ref')
+  const questionText = optStr(formData, 'question_text')
+  const expectedText = optStr(formData, 'expected_text')
   const correct = bool(formData, 'correct')
   if (!subjectId) return { error: 'Missing subject.' }
 
@@ -81,9 +83,53 @@ export async function saveAttempt(_prev: ActionState, formData: FormData): Promi
       : null,
     correct
   })
+
+  // A self-marked miss on an identifiable question lands in the Mistake
+  // Notebook (same behaviour as level-check and pop-quiz misses). Ownership is
+  // by construction: every row is keyed to the signed-in student's id.
+  if (!correct && questionRef && questionText) {
+    const practiceRef = `${source}:${questionRef}`.slice(0, 200)
+    const { data: existingMistake } = await admin
+      .from('mistake_notebook')
+      .select('id, resolved')
+      .eq('student_id', profile.id)
+      .eq('practice_ref', practiceRef)
+      .maybeSingle()
+    if (!existingMistake) {
+      const { error: mistakeErr } = await admin.from('mistake_notebook').insert({
+        student_id: profile.id,
+        subject_id: subjectId,
+        chapter_id: chapterId,
+        topic_id: topicId,
+        prompt: questionText.slice(0, 500),
+        expected: expectedText ? expectedText.slice(0, 500) : null,
+        given: null,
+        explanation: null,
+        source: 'practice',
+        practice_ref: practiceRef
+      })
+      if (mistakeErr && mistakeErr.code !== '23505') {
+        // Notebook save is best-effort; the attempt itself is already recorded.
+        console.error('mistake_notebook_practice_insert_failed', mistakeErr.message)
+      }
+    } else if (existingMistake.resolved) {
+      // Missed the same question again after marking it learned — reopen it.
+      await admin
+        .from('mistake_notebook')
+        .update({ resolved: false, resolved_at: null, updated_at: new Date().toISOString() })
+        .eq('id', existingMistake.id)
+        .eq('student_id', profile.id)
+    }
+  }
+
   revalidatePath('/student/progress')
+  revalidatePath('/student/mistakes')
   revalidatePath('/student')
-  return { success: correct ? 'Recorded — well done! ✅' : 'Recorded — keep practising this topic. 💪' }
+  return {
+    success: correct
+      ? 'Recorded — well done! ✅'
+      : 'Recorded — added to your mistake notebook for a quick review. 💪'
+  }
 }
 
 /** Submit an assignment/quiz. MCQs auto-grade; subjective answers go to the teacher. */
