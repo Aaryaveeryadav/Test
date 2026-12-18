@@ -441,10 +441,11 @@ export async function POST(req: NextRequest) {
         }
         const { data: existing } = await admin
           .from('topic_progress')
-          .select('id, quiz_attempts')
+          .select('id, quiz_attempts, status')
           .eq('student_id', profile.id)
           .eq('topic_id', quiz.topic_id)
           .maybeSingle()
+        const prevStatus = existing?.status ?? null
         if (existing) {
           await admin
             .from('topic_progress')
@@ -471,6 +472,28 @@ export async function POST(req: NextRequest) {
           })
         }
         progress = { level: nextLevel, status, next_step: nextStep }
+
+        // Persist clearly-defined learning events (badge inputs are real
+        // records, not heuristics):
+        //   comeback           — a topic that was needs_review is mastered again
+        //   revision_completed — a mastered topic re-passes a check (spaced review)
+        // One event per (student, kind, topic, UTC day) via the unique index;
+        // duplicate passes on the same day are ignored, not re-counted.
+        if (status === 'mastered' && quiz.topic_id && (prevStatus === 'needs_review' || prevStatus === 'mastered')) {
+          const kind = prevStatus === 'needs_review' ? 'comeback' : 'revision_completed'
+          await admin
+            .from('learning_events')
+            .upsert(
+              {
+                student_id: profile.id,
+                kind,
+                topic_id: quiz.topic_id,
+                subject_id: quiz.subject_id,
+                event_day: new Date().toISOString().slice(0, 10)
+              },
+              { onConflict: 'student_id,kind,topic_id,event_day', ignoreDuplicates: true }
+            )
+        }
       }
 
       return NextResponse.json({ score, max_score: maxScore, pct, threshold, results, progress })

@@ -46,6 +46,24 @@ export function subjectProgress(attempts: TopicAttempt[]): number | null {
   return Math.round((correct / attempts.length) * 100)
 }
 
+/**
+ * CANONICAL per-topic percentage, derived from the mastery ladder
+ * (topic_progress) — the same source every other screen uses. Used anywhere a
+ * per-topic bar or a per-subject percentage is displayed so numbers can never
+ * disagree between the learning path, the subject page, and the dashboard.
+ * Position on the ladder: easy ≈ 25%, medium ≈ 50%, hard ≈ 75%, mastered = 100;
+ * needs_review shows the last position until the check is re-passed (≈ 25%).
+ */
+export function ladderPct(
+  row: { level: string; status: string } | null | undefined
+): number | null {
+  if (!row) return null
+  if (row.status === 'mastered') return 100
+  if (row.status === 'needs_review') return 25
+  const byLevel: Record<string, number> = { easy: 25, medium: 50, hard: 75, mastered: 100 }
+  return byLevel[row.level] ?? null
+}
+
 /** Estimate only — never a guarantee. Used to label teacher "attention areas". */
 export function attentionTopics(
   topics: { id: string; title: string }[],

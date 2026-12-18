@@ -4,7 +4,7 @@ import { Flame, Sparkles, Timer } from 'lucide-react'
 import { requireRole } from '@/lib/auth'
 import { getStudentContext, getSubjectChapters, getTopicOverrideMap } from '@/lib/data'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { subjectProgress } from '@/lib/progress'
+import { ladderPct, subjectProgress } from '@/lib/progress'
 import { DailyGoal, DailyTaskCard } from '@/components/daily-goal'
 import { Badge, Card, CardTitle, EmptyState, MasteryBadge, PageHeader, ProgressBar } from '@/components/ui'
 import { formatDateTime, truncate } from '@/lib/utils'
@@ -47,7 +47,7 @@ export default async function StudentDashboard() {
   }
 
   const admin = createAdminClient()
-  const [{ data: attempts }, { data: chats }, { data: assignments }, { data: progressRows }, { data: deadlines }, { data: mistakes }] =
+  const [{ data: attempts }, { data: chats }, { data: assignments }, { data: progressRows }, { data: deadlines }, { data: mistakes }, { data: learningEvents }] =
     await Promise.all([
       admin
         .from('practice_attempts')
@@ -75,7 +75,8 @@ export default async function StudentDashboard() {
         .eq('school_class_id', ctx.schoolClassId)
         .order('due_at')
         .limit(100),
-      admin.from('mistake_notebook').select('id, resolved', { count: 'exact', head: false }).eq('student_id', profile.id).limit(500)
+      admin.from('mistake_notebook').select('id, resolved', { count: 'exact', head: false }).eq('student_id', profile.id).limit(500),
+      admin.from('learning_events').select('kind').eq('student_id', profile.id).limit(1000)
     ])
 
   // ---- Topic universe with mastery state ------------------------------------
@@ -146,10 +147,13 @@ export default async function StudentDashboard() {
   })
   const revision = computeRevisionQueue({ topics, progress, attemptsByTopic: lastAttemptByTopic, upcomingDeadlines, limit: 3 })
 
-  // ---- Badges (derived from recorded results only) --------------------------
+  // ---- Badges (persisted learning events + recorded results only) ----------
+  // comeback / revision counts come from the learning_events table (written
+  // when a needs_review topic is re-mastered, or a mastered topic re-passes a
+  // check) — no more proxies from quiz-attempt counts.
   const masteredTopics = progress.filter((p) => p.status === 'mastered').length
-  const comebacks = progress.filter((p) => p.status === 'mastered' && (p.last_score ?? 0) >= 70 && (p.quiz_attempts ?? 0) > 3).length
-  const revisionsCompleted = progress.filter((p) => p.status === 'mastered' && (p.quiz_attempts ?? 0) > 3).length
+  const comebacks = (learningEvents ?? []).filter((e) => e.kind === 'comeback').length
+  const revisionsCompleted = (learningEvents ?? []).filter((e) => e.kind === 'revision_completed').length
   const badges = computeBadges({
     attempts: attempts ?? [],
     streak,
@@ -192,7 +196,7 @@ export default async function StudentDashboard() {
                     {nextAction.kind === 'revise' ? 'Revision' : nextAction.kind === 'chapter_test' ? 'Test unlocked' : 'Next lesson'}
                   </Badge>
                   <span className="flex items-center gap-1 text-xs font-semibold text-stone-500">
-                    <Timer className="h-3.5 w-3.5" />≈ {nextAction.estMinutes} min · {nextAction.subjectName}
+                    <Timer className="h-3.5 w-3.5" />≈ {nextAction.estMinutes} min (estimate) · {nextAction.subjectName}
                   </span>
                 </div>
                 <p className="mt-2 font-serif text-xl font-bold text-stone-900">{nextAction.title}</p>
@@ -213,7 +217,9 @@ export default async function StudentDashboard() {
 
         {revision.length > 0 ? (
           <div className="mt-4">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-400">Spaced revision (short, optional)</p>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-400">
+              Spaced revision (short, optional — times are estimates)
+            </p>
             <ul className="space-y-1.5">
               {revision.map((r) => (
                 <li key={r.topic.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm ring-1 ring-stone-100">
@@ -337,9 +343,9 @@ export default async function StudentDashboard() {
           ) : (
             <ul className="space-y-3">
               {ctx.subjects.map((s) => {
-                const pct = subjectProgress(attemptsBySubject.get(s.id) ?? [])
                 const masteredHere = topics.filter((t) => t.subjectId === s.id && progressMap.get(t.id)?.status === 'mastered').length
                 const totalHere = topics.filter((t) => t.subjectId === s.id).length
+                const pct = totalHere > 0 ? Math.round((masteredHere / totalHere) * 100) : null
                 return (
                   <li key={s.id} className="rounded-2xl border border-stone-200/80 p-3">
                     <div className="flex items-center justify-between gap-2">

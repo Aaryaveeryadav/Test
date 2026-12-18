@@ -4,7 +4,7 @@ import { ChevronRight } from 'lucide-react'
 import { requireRole } from '@/lib/auth'
 import { getStudentContext, getSubjectChapters, getTopicOverrideMap } from '@/lib/data'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { computeTopicProgress } from '@/lib/progress'
+import { ladderPct } from '@/lib/progress'
 import { Badge, EmptyState, PageHeader, ProgressBar } from '@/components/ui'
 
 export const metadata = { title: 'Subject' }
@@ -22,18 +22,18 @@ export default async function SubjectPage({ params }: { params: Promise<{ subjec
   ])
 
   const admin = createAdminClient()
-  const { data: attempts } = await admin
-    .from('practice_attempts')
-    .select('topic_id, correct, created_at')
-    .eq('student_id', profile.id)
-    .eq('subject_id', subjectId)
-    .limit(500)
-
+  // One canonical progress definition: the mastery ladder (topic_progress) —
+  // exactly what the learning path, dashboard and chapter-test gating use.
+  // (Raw practice-attempt accuracy remains a separate, clearly-labelled
+  // metric on the teacher dashboard; it is not mixed into these numbers.)
   const topicIds = chapters.flatMap((c) => c.topics.map((t) => t.id))
-  const myAttempts = (attempts ?? []).filter((a) => a.topic_id && topicIds.includes(a.topic_id))
-  const progress = computeTopicProgress(
-    myAttempts.map((a) => ({ topic_id: a.topic_id, correct: a.correct, created_at: a.created_at }))
-  )
+  const { data: ladderRows } = await admin
+    .from('topic_progress')
+    .select('topic_id, level, status')
+    .eq('student_id', profile.id)
+    .in('topic_id', topicIds.length > 0 ? topicIds : ['00000000-0000-0000-0000-000000000000'])
+    .limit(1000)
+  const ladder = new Map(((ladderRows ?? []) as { topic_id: string; level: string; status: string }[]).map((r) => [r.topic_id, r]))
   const excludedCount = chapters.flatMap((c) => c.topics).filter((t) => overrides.get(t.id) === 'excluded').length
 
   return (
@@ -71,7 +71,7 @@ export default async function SubjectPage({ params }: { params: Promise<{ subjec
       ) : (
         <div className="space-y-2.5">
           {chapters.map((c) => {
-            const started = c.topics.filter((t) => overrides.get(t.id) !== 'excluded' && progress[t.id]?.pct != null).length
+            const started = c.topics.filter((t) => overrides.get(t.id) !== 'excluded' && ladder.has(t.id)).length
             const open = started > 0 || c.topics.length === 0
             return (
               <details key={c.id} open={open} className="group rounded-xl border border-stone-200/80 bg-white">
@@ -94,7 +94,7 @@ export default async function SubjectPage({ params }: { params: Promise<{ subjec
                     <ul className="space-y-1.5">
                       {c.topics.map((t) => {
                         const state = overrides.get(t.id)
-                        const p = progress[t.id]?.pct ?? null
+                        const p = ladderPct(ladder.get(t.id))
                         return (
                           <li key={t.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-stone-100 px-3 py-2">
                             <span className="min-w-0 flex-1 text-sm font-medium text-slate-700">{t.title}</span>
