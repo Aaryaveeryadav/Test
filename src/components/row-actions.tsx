@@ -1,6 +1,6 @@
 'use client'
 
-import { useActionState, useEffect } from 'react'
+import { useActionState, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { SubmitButton } from '@/components/action-form'
@@ -29,12 +29,22 @@ export function RowActions({
   const router = useRouter()
   const archived = status === 'archived'
   const [state, formAction] = useActionState(archiveCurriculumEntity, {})
+  const [visible, setVisible] = useState(true)
 
   // The action revalidates its own path; refresh as well so the row state and
   // the banner always reflect the database immediately.
   useEffect(() => {
     if (state.success) router.refresh()
   }, [state.success, router])
+
+  // Auto-dismiss feedback (success 5 s, error 8 s) so toggling Archive/Restore
+  // repeatedly can never stack old messages under the row.
+  useEffect(() => {
+    if (!state.error && !state.success) return
+    setVisible(true)
+    const timer = setTimeout(() => setVisible(false), state.error ? 8000 : 5000)
+    return () => clearTimeout(timer)
+  }, [state.error, state.success])
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -57,8 +67,8 @@ export function RowActions({
           {archived ? 'Restore' : 'Archive'}
         </SubmitButton>
       </form>
-      {state.error ? <span className="w-full text-xs font-medium text-rose-600">{state.error}</span> : null}
-      {state.success ? <span className="w-full text-xs font-medium text-emerald-700">{state.success}</span> : null}
+      {state.error && visible ? <span className="w-full text-xs font-medium text-rose-600">{state.error}</span> : null}
+      {state.success && visible ? <span className="w-full text-xs font-medium text-emerald-700">{state.success}</span> : null}
     </div>
   )
 }
