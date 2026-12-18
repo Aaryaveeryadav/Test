@@ -95,7 +95,12 @@ Output ONLY one JSON object with exactly these keys:
 {"answer_case": "covered|application|out_of_scope|unclear", "label": "short label", "summary": "one-line final answer", "approaches": [{"label": "...", "kind": "derivation", "steps": ["..."], "answer": "..."}], "citations": ["S1"], "concept": null, "diagram": null, "needs_followup": null}`
 }
 
-function buildUserPrompt(req: TutorRequest, passages: RetrievedPassage[], scope: TutorScope): string {
+function buildUserPrompt(
+  req: TutorRequest,
+  passages: RetrievedPassage[],
+  scope: TutorScope,
+  chapterTitles: Map<string, string>
+): string {
   const history = req.history.length
     ? `CONVERSATION SO FAR:\n${req.history
         .map((m) => `${m.role === 'user' ? 'Student' : 'Tutor'}: ${m.content.slice(0, 600)}`)
@@ -106,7 +111,9 @@ function buildUserPrompt(req: TutorRequest, passages: RetrievedPassage[], scope:
     ? `RETRIEVED PASSAGES from approved material (cite as [S#]):\n` +
       passages
         .map((p, i) => {
+          const chapterLabel = p.chapter_id ? chapterTitles.get(p.chapter_id) ?? null : null
           const meta = `[S${i + 1}] source: ${SOURCE_LABELS[p.source_type] ?? p.source_type} — "${p.source_title}"` +
+            (chapterLabel ? `, chapter ${chapterLabel}` : '') +
             (p.page_number != null ? `, page ${p.page_number}` : '') +
             (p.exam_year != null ? `, year ${p.exam_year}` : '') +
             (p.question_no ? `, question ${p.question_no}` : '') +
@@ -316,7 +323,7 @@ export async function answerQuestion(req: TutorRequest): Promise<TutorResult> {
 
   const { chapterTitles } = await loadCitationContext(scope)
   const system = buildSystemPrompt(scope)
-  const user = buildUserPrompt(req, passages, scope)
+  const user = buildUserPrompt(req, passages, scope, chapterTitles)
 
   let parsed: Record<string, unknown>
   try {

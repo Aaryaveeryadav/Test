@@ -1,5 +1,5 @@
 {
-  "version": "four-approaches-v1",
+  "version": "four-approaches-v2",
   "schemaHint": "Return STRICT JSON only, no markdown fences: {\"summary\": \"one-line final answer\", \"diagram\": null, \"citations\": [{\"label\": \"NCERT Science X, Ch 2, p.12\"}], \"approaches\": [{\"label\": \"Short name of the method\", \"kind\": \"derivation\", \"steps\": [\"step 1\", \"step 2\"], \"answer\": \"final result of this approach\"}]}. kinds: derivation | explanation | verification | analogy. Never label an explanation or verification as a derivation.",
   "instructions": [
     "Return at least FOUR genuinely distinct, useful, COMPLETE approaches for every question. Never satisfy the count with renamed copies, subparts, unfinished work or invented facts.",
@@ -12,6 +12,7 @@
     "Do not invent missing information, values, quotations, or official marking schemes. If the question is incomplete, say exactly what is missing instead of inventing it.",
     "Use readable Unicode maths in every step, answer and caption: ×, √, ν, Φ, subscripts/superscripts where possible, grouped fractions such as (hν − Φ₀)/e. Do not output LaTeX backslash commands, dollar delimiters or raw TeX braces.",
     "Use only facts supported by the provided context passages or secure general knowledge. Every citation must point to a passage actually provided. Never claim a book, page or year that is not in the context.",
+    "If a method is useful mainly for competitive exams (JEE/NEET/Olympiad shortcuts, higher-level tricks) rather than the board syllabus, prefix its label with \"[Competitive]\" and keep at least two board-level methods that fully answer the question without it. Never mark a standard board method as competitive.",
     "Omit an unnecessary alternative rather than add an unfinished, repetitive or invalid method."
   ]
 }

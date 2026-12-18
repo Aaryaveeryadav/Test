@@ -6,7 +6,7 @@ import { getTeacherAssignments, requireTeacherAssignment } from '@/lib/data'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { audit } from '@/lib/audit'
 import { num, optStr, str } from '@/lib/form'
-import { syncNoteChunk, removeNoteChunk } from '@/lib/rag-sync'
+import { syncNoteChunk, removeNoteChunk, syncReviewChunk } from '@/lib/rag-sync'
 import type { ActionState } from '@/lib/types'
 
 /** Teacher marks a topic included / excluded / emphasized for ONE class only. */
@@ -618,18 +618,23 @@ export async function reviewAiAnswer(_prev: ActionState, formData: FormData): Pr
     subjectId = stored.subject_id
   }
 
-  const { error } = await admin.from('teacher_reviews').insert({
-    teacher_id: profile.id,
-    school_id: schoolId,
-    subject_id: subjectId,
-    board_id: boardId,
-    message_id: messageId,
-    answer_key: answerKey,
-    verdict: verdictRaw as 'approved' | 'corrected' | 'rejected',
-    label: label as 'board_aligned' | 'competitive' | 'supplementary' | null,
-    correction,
-    note
-  })
+  const { data: reviewRow, error } = await admin
+    .from('teacher_reviews')
+    .insert({
+      teacher_id: profile.id,
+      school_id: schoolId,
+      subject_id: subjectId,
+      board_id: boardId,
+      message_id: messageId,
+      answer_key: answerKey,
+      verdict: verdictRaw as 'approved' | 'corrected' | 'rejected',
+      label: label as 'board_aligned' | 'competitive' | 'supplementary' | null,
+      correction,
+      note
+    })
+    .select('id')
+    .single()
+  const reviewRowId: string = reviewRow?.id ?? ''
   if (error) return { error: 'Could not save the review.' }
   await audit({
     actorId: profile.id,
@@ -639,6 +644,55 @@ export async function reviewAiAnswer(_prev: ActionState, formData: FormData): Pr
     entityId: messageId ?? answerKey ?? undefined,
     details: { verdict: verdictRaw, label }
   })
+
+  // A teacher's own correction text becomes a grounded retrieval source for
+  // this school+subject (chunks.review_id keeps it traceable to this review).
+  // Approved/rejected verdicts are never indexed as material. Best-effort:
+  // the review is already saved, so an indexing failure is logged, not thrown.
+  if (verdictRaw === 'corrected' && correction && correction.trim() && subjectId) {
+    let questionText: string | null = null
+    if (messageId) {
+      const { data: msg } = await admin
+        .from('messages')
+        .select('chat_id, content, role, created_at')
+        .eq('id', messageId)
+        .maybeSingle()
+      if (msg) {
+        // The reviewed message is the assistant's answer; find the student
+        // question immediately before it for retrieval context.
+        const { data: q } = await admin
+          .from('messages')
+          .select('content')
+          .eq('chat_id', msg.chat_id)
+          .eq('role', 'user')
+          .lt('created_at', msg.created_at)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+        questionText = q?.content ?? null
+      }
+    } else if (answerKey) {
+      const { data: stored } = await admin
+        .from('answer_store')
+        .select('question_text')
+        .eq('question_key', answerKey)
+        .maybeSingle()
+      questionText = stored?.question_text ?? null
+    }
+    try {
+      await syncReviewChunk({
+        id: reviewRowId,
+        school_id: schoolId,
+        subject_id: subjectId,
+        correction,
+        label,
+        question_text: questionText
+      })
+    } catch (err) {
+      console.error('review_chunk_sync_failed', (err as Error).message)
+    }
+  }
+
   revalidatePath('/teacher/review')
   return {
     success:

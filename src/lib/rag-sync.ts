@@ -7,29 +7,21 @@ import { embedTexts, OllamaError } from '@/lib/ai/ollama'
  * if the local model is offline, chunks are still stored WITHOUT embeddings so
  * keyword (full-text) retrieval keeps working; they gain vectors the next time
  * an indexing run happens. There is no cloud fallback.
+ *
+ * Three indexable sources, all with explicit approval status:
+ *  - approved documents (master review flow, page numbers preserved)
+ *  - PYQs and published teacher notes (approved by creation flow)
+ *  - teacher CORRECTIONS (teacher_reviews verdict='corrected', indexed via
+ *    syncReviewChunk with chunks.review_id for traceability). Approved verdict
+ *    labels are metadata only; rejected reviews are never indexed. Only the
+ *    teacher's own correction text becomes a retrieval source — unreviewed
+ *    tutor output never does.
  */
 
-export function chunkText(content: string, size = 1200, overlap = 150): string[] {
-  const clean = content.replace(/\r/g, '').trim()
-  if (!clean) return []
-  const chunks: string[] = []
-  let start = 0
-  while (start < clean.length) {
-    let end = Math.min(start + size, clean.length)
-    if (end < clean.length) {
-      // Prefer cutting at a paragraph, then a sentence boundary.
-      const paraCut = clean.lastIndexOf('\n\n', end)
-      const sentCut = clean.lastIndexOf('. ', end)
-      if (paraCut > start + size * 0.5) end = paraCut + 2
-      else if (sentCut > start + size * 0.5) end = sentCut + 1
-    }
-    const piece = clean.slice(start, end).trim()
-    if (piece) chunks.push(piece)
-    if (end >= clean.length) break
-    start = Math.max(end - overlap, start + 1)
-  }
-  return chunks
-}
+// Section-aware chunker lives in its own pure module (unit-testable, see
+// docs/rag-quality.md). Re-exported here so every indexing path shares it.
+import { chunkText } from '@/lib/chunking'
+export { chunkText, CHUNK_SIZE, CHUNK_OVERLAP } from '@/lib/chunking'
 
 async function embedBatch(texts: string[]): Promise<(number[] | null)[]> {
   const out: (number[] | null)[] = new Array(texts.length).fill(null)
@@ -156,4 +148,45 @@ export async function indexDocumentPages(doc: {
   }))
   await admin.from('chunks').insert(rows)
   return { chunks: rows.length }
+}
+
+/**
+ * Index one teacher CORRECTION as a retrieval source (traceable, scoped).
+ * Called only for teacher_reviews verdict='corrected' with a non-empty
+ * correction: the teacher's own words become the canonical grounded answer for
+ * that question in that school+subject. chunks.review_id keeps the link back
+ * to the review (and through it the teacher, timestamp and verdict) so every
+ * correction in retrieval is auditable. Best-effort: a failed index must never
+ * fail the review itself.
+ */
+export async function syncReviewChunk(review: {
+  id: string
+  school_id: string | null
+  subject_id: string
+  correction: string
+  label: string | null
+  question_text?: string | null
+}): Promise<void> {
+  const admin = createAdminClient()
+  await admin.from('chunks').delete().eq('review_id', review.id)
+  const content =
+    (review.question_text ? `Question: ${review.question_text.slice(0, 600)}\n\n` : '') +
+    `Teacher's corrected answer (reviewed and approved by the class teacher):\n${review.correction.slice(0, 2400)}`
+  if (!content.trim()) return
+  const [vector] = await embedBatch([content])
+  await admin.from('chunks').insert({
+    school_id: review.school_id,
+    subject_id: review.subject_id,
+    source_type: 'teacher_notes',
+    source_title: 'Teacher correction (teacher-reviewed)',
+    review_id: review.id,
+    content,
+    embedding: vector ?? null,
+    status: 'approved'
+  })
+}
+
+export async function removeReviewChunk(reviewId: string): Promise<void> {
+  const admin = createAdminClient()
+  await admin.from('chunks').delete().eq('review_id', reviewId)
 }
