@@ -1,6 +1,6 @@
 'use client'
 
-import { useActionState } from 'react'
+import { useEffect, useActionState, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 import { cn } from '@/lib/utils'
 import type { ActionState } from '@/lib/types'
@@ -34,40 +34,72 @@ export function SubmitButton({
 /**
  * Form bound to a server action with the standard (prev, formData) signature.
  * Shows validation errors and success messages from the action.
+ *
+ * Messages auto-dismiss (success 5 s, error 8 s): sibling forms on the same
+ * page each hold their own useActionState, and a server revalidation does NOT
+ * reset them — without the timer, every button you have ever clicked keeps
+ * showing its old message forever, stacking up inside tight rows.
+ *
+ * Props:
+ *   variant  — button style forwarded to SubmitButton (default primary)
+ *   quiet    — suppress the success message entirely (feedback comes from the
+ *              page state itself, e.g. a badge that flips via revalidation)
+ *   compact  — button without the extra margin wrapper, for inline toolbars
  */
 export function ActionForm({
   action,
   submitLabel,
   children,
   className,
-  hideButton
+  hideButton,
+  variant = 'primary',
+  quiet = false,
+  compact = false
 }: {
   action: (prev: ActionState, formData: FormData) => Promise<ActionState>
   submitLabel: string
   children?: React.ReactNode
   className?: string
   hideButton?: boolean
+  variant?: 'primary' | 'secondary' | 'danger'
+  quiet?: boolean
+  compact?: boolean
 }) {
   const [state, formAction] = useActionState(action, {})
+  const [visible, setVisible] = useState(true)
+  const hasError = Boolean(state.error)
+  const hasSuccess = Boolean(state.success)
+  useEffect(() => {
+    if (!hasError && !hasSuccess) return
+    setVisible(true)
+    const timer = setTimeout(() => setVisible(false), hasError ? 8000 : 5000)
+    return () => clearTimeout(timer)
+  }, [hasError, hasSuccess])
+  const showError = hasError && visible
+  const showSuccess = !quiet && hasSuccess && visible
   return (
     <form action={formAction} className={className}>
       {children}
-      {state.error ? (
-        <p role="alert" className="mt-2 text-sm font-medium text-rose-600">
+      {showError ? (
+        <p role="alert" className={compact ? 'text-xs font-medium text-rose-600' : 'mt-2 text-sm font-medium text-rose-600'}>
           {state.error}
         </p>
       ) : null}
-      {state.success ? (
-        <p role="status" className="mt-2 text-sm font-medium text-emerald-700">
+      {showSuccess ? (
+        <p role="status" className={compact ? 'text-xs font-medium text-emerald-700' : 'mt-2 text-sm font-medium text-emerald-700'}>
           {state.success}
         </p>
       ) : null}
       {state.data?.invite_path && typeof state.data.invite_path === 'string' ? (
         <input type="hidden" readOnly value={state.data.invite_path} aria-label="Invitation link" />
       ) : null}
-      {hideButton ? null : (
+      {hideButton ? null : compact ? (
+        <SubmitButton variant={variant} className="px-2.5 py-1 text-xs">
+          {submitLabel}
+        </SubmitButton>
+      ) : (
         <div className="mt-3">
-          <SubmitButton>{submitLabel}</SubmitButton>
+          <SubmitButton variant={variant}>{submitLabel}</SubmitButton>
         </div>
       )}
     </form>

@@ -75,7 +75,7 @@ export default async function TopicsPage({
       </Card>
 
       <p className="mb-4 text-sm text-slate-500">
-        Emphasized topics are highlighted to students, hidden-or-shown in their syllabus when excluded/included, and —
+        Click a button to set the state — the badge on the topic updates instantly. Emphasized topics are highlighted to students, hidden-or-shown in their syllabus when excluded/included, and —
         for exam preparation — <strong>raise the priority of those topics in students&apos; exam plans</strong> (shown to
         students as &quot;marked important by your teacher&quot;). Excluded topics are ignored by the tutor and never
         scheduled.
@@ -120,12 +120,15 @@ export default async function TopicsPage({
                                 {state === 'excluded' ? <Badge tone="rose">excluded</Badge> : null}
                                 {state === 'included' ? <Badge tone="green">included</Badge> : null}
                               </div>
-                              <div className="flex flex-wrap gap-1">
+                              <div className="flex flex-wrap items-center gap-1">
                                 {ACTIONS.map((act) => (
                                   <ActionForm
                                     key={act.state}
                                     action={setTopicOverride}
                                     submitLabel={act.label}
+                                    variant="secondary"
+                                    quiet
+                                    compact
                                     className="inline"
                                   >
                                     <input type="hidden" name="school_class_id" value={current.schoolClassId} />
