@@ -44,6 +44,8 @@ export const getStudentContext = cache(async function getStudentContext(
       .eq('id', 1)
       .maybeSingle()
     if (!settings?.open_access_enabled || !settings.open_school_id) return null
+    // Pick the lowest-grade active section deterministically (sections seeded in
+    // one statement share created_at, so created_at alone cannot break ties).
     const { data: openClasses } = await admin
       .from('school_classes')
       .select(
@@ -55,8 +57,23 @@ export const getStudentContext = cache(async function getStudentContext(
       .eq('school_id', settings.open_school_id)
       .eq('status', 'active')
       .order('created_at')
-      .limit(1)
-    const sc = (openClasses ?? [])[0] as unknown as
+    type OpenSectionRow = {
+      id: string
+      section: string
+      academic_year: string
+      school_id: string
+      schools: { name: string; status: string; code: string | null }
+      classes: { id: string; grade: number; label: string | null; boards: { name: string } | null }
+      class_subjects: { subjects: { id: string; name: string; code: string; status: string } | null }[] | null
+    }
+    const ranked = (openClasses ?? []) as unknown as OpenSectionRow[]
+    ranked.sort(
+      (a, b) =>
+        (a.classes?.grade ?? 99) - (b.classes?.grade ?? 99) ||
+        a.academic_year.localeCompare(b.academic_year) ||
+        a.id.localeCompare(b.id)
+    )
+    const sc = ranked[0] as unknown as
       | {
           id: string
           section: string
