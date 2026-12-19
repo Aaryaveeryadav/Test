@@ -125,13 +125,29 @@ export async function recalculatePlan(planId: string, today: string = todayIso()
   const { data: profile } = await admin.from('profiles').select('school_id, independent').eq('id', plan.student_id).maybeSingle()
   let schoolClassId: string | null = null
   if (profile?.independent) {
-    const { data: sc } = await admin
-      .from('school_classes')
-      .select('id')
-      .eq('status', 'active')
-      .order('created_at')
-      .limit(1)
-    schoolClassId = sc?.[0]?.id ?? null
+    // Same resolution as getStudentContext: the open school's lowest-grade
+    // active section (deterministic — seeded sections share created_at).
+    const { data: settings } = await admin
+      .from('platform_settings')
+      .select('open_access_enabled, open_school_id')
+      .eq('id', 1)
+      .maybeSingle()
+    if (settings?.open_access_enabled && settings.open_school_id) {
+      const { data: scs } = await admin
+        .from('school_classes')
+        .select('id, academic_year, classes(grade)')
+        .eq('school_id', settings.open_school_id)
+        .eq('status', 'active')
+        .order('created_at')
+      const ranked = (scs ?? []) as unknown as { id: string; academic_year: string; classes: { grade: number } | null }[]
+      ranked.sort(
+        (a, b) =>
+          (a.classes?.grade ?? 99) - (b.classes?.grade ?? 99) ||
+          a.academic_year.localeCompare(b.academic_year) ||
+          a.id.localeCompare(b.id)
+      )
+      schoolClassId = ranked[0]?.id ?? null
+    }
   } else if (profile?.school_id) {
     const { data: enrollments } = await admin
       .from('enrollments')

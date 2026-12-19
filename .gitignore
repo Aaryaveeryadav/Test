@@ -24,3 +24,4 @@ npm-debug.log*
 # Local bulk-ingest content (PDFs stay local — never committed)
 content/pdfs/*
 !content/pdfs/README.md
+.local-backups/
