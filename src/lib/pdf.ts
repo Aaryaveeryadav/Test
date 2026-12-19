@@ -13,14 +13,41 @@ export interface PdfExtractResult {
 /** Extract per-page text (pdf.js pagerender) so page numbers are preserved. */
 export async function extractPdfPages(buffer: Buffer): Promise<PdfExtractResult> {
   const pages: string[] = []
+  // pdf-parse bundles pdf.js v1.10, whose text items carry NO hasEOL marker —
+  // naive concatenation would give one giant line per page and defeat every
+  // line-based detector. Rebuild lines by grouping items on their Y transform.
   const renderPage = async (pageData: {
-    getTextContent: (opts?: Record<string, unknown>) => Promise<{ items: { str?: string; hasEOL?: boolean }[] }>
+    getTextContent: (opts?: Record<string, unknown>) => Promise<{ items: Record<string, unknown>[] }>
   }) => {
     const content = await pageData.getTextContent({ normalizeWhitespace: true, disableCombineTextItems: false })
+    type Item = { str?: string; transform?: number[]; width?: number }
+    const items = (content.items as Item[]).filter((i) => typeof i.str === 'string' && i.str !== '')
+    const lines: { y: number; parts: { x: number; w: number; s: string }[] }[] = []
+    for (const it of items) {
+      const t = it.transform ?? []
+      const y = typeof t[5] === 'number' ? t[5] : 0
+      const x = typeof t[4] === 'number' ? t[4] : 0
+      const w = typeof it.width === 'number' && it.width > 0 ? it.width : 0
+      const line = lines.find((l) => Math.abs(l.y - y) <= 2.5)
+      if (line) line.parts.push({ x, w, s: it.str! })
+      else lines.push({ y, parts: [{ x, w, s: it.str! }] })
+    }
+    // PDF y grows upward: highest y first = top-to-bottom reading order.
+    lines.sort((a, b) => b.y - a.y)
     let text = ''
-    for (const item of content.items) {
-      text += item.str ?? ''
-      if (item.hasEOL) text += '\n'
+    for (const line of lines) {
+      line.parts.sort((a, b) => a.x - b.x)
+      let s = ''
+      for (let i = 0; i < line.parts.length; i++) {
+        const p = line.parts[i]!
+        if (i > 0) {
+          const prev = line.parts[i - 1]!
+          const gap = p.x - (prev.x + prev.w)
+          if (gap > 1 && !/\s$/.test(prev.s) && !/^\s/.test(p.s)) s += ' '
+        }
+        s += p.s
+      }
+      text += s.trimEnd() + '\n'
     }
     pages.push(text)
     return text
@@ -52,6 +79,8 @@ export function topicTitlesFromPages(pages: string[]): string[] {
   const consider = (raw: string) => {
     const title = cleanTitle(raw)
     if (title.length < 4 || title.length > 90) return
+    // Bare structural labels ("CHAPTER", "Unit 2") are not topics.
+    if (/^(chapter|chap|unit|lesson|section|part|contents)\b\.?$/i.test(title)) return
     const words = title.split(/\s+/)
     if (words.length > MAX_TOPIC_WORDS) return
     if (/^(figure|fig\.|table|exercise|example|solution|intext|activity)\b/i.test(title)) return
@@ -102,7 +131,13 @@ export interface ChapterMeta {
 }
 
 const BAD_TITLE =
-  /^(chapter|chap|contents|foreword|preface|acknowledgements|acknowledgments|notes|answers?|glossary|index|bibliography)\b/i
+  /^(chapter|chap|contents|foreword|preface|acknowledgements|acknowledgments|notes|answers?|glossary|index|bibliography|read|solve|answer|choose|match|fill|write|state|define|name|complete|find|list|describe|explain)\b/i
+
+/** Words that mark a filename stem as series/subject noise, not a chapter title. */
+const FILENAME_NOISE = /\b(ncert|book|books|textbook|class|grade|std|pdf|download|free|edition|board)\b/gi
+const FILENAME_GRADE = /\b(?:class|grade|std)\s*\d{1,2}\b/gi
+const SUBJECT_WORDS =
+  /^(science|social ?science|mathematics|maths|math|physics|chemistry|biology|english|hindi|sanskrit|history|geography|civics|economics|computer ?science|environmental ?science|evs|applied mathematics)$/i
 
 function isLikelyChapterTitle(s: string): boolean {
   const t = s.trim()
@@ -126,18 +161,21 @@ export function chapterMetaFromFilename(name: string): ChapterMeta {
   }
   let title: string | null = stem
     .replace(/(?:chapter|chap|ch|pter)\s*\d+/gi, '')
+    .replace(FILENAME_GRADE, ' ')
+    .replace(FILENAME_NOISE, ' ')
+    .replace(/\b\d{1,2}\b/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-  title = title.length >= 4 && isLikelyChapterTitle(title)
-    ? title.charAt(0).toUpperCase() + title.slice(1)
-    : null
+  if (title.length < 4 || SUBJECT_WORDS.test(title) || !isLikelyChapterTitle(title)) title = null
+  else title = title.charAt(0).toUpperCase() + title.slice(1)
   return { number, title }
 }
 
 /**
  * Read the chapter number/title from the opener pages of a chapter PDF.
- * NCERT-style openers say "Chapter 1" with the title on the same or the next
- * line(s); other books often number headings ("1. Chemical Reactions…").
+ * Handles: "Chapter 1 Chemical Reactions", "Chapter 1" with the title on the
+ * following line(s) (NCERT openers often break the title across lines), and
+ * "Chapter" / "1" split across two lines. The filename is the fallback.
  */
 export function chapterMetaFromPages(pages: string[]): ChapterMeta {
   const scan = Math.min(pages.length, 4)
@@ -145,24 +183,66 @@ export function chapterMetaFromPages(pages: string[]): ChapterMeta {
     const lines = pages[p].split('\n')
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i].trim()
+      let number: number | null = null
+      let titleStart = -1
+      let sameLine = line
+
       const m = line.match(/^(?:chapter|chap)\.?\s*(\d{1,2})\b/i)
       if (m) {
-        const number = parseInt(m[1], 10)
-        // Title on the same line after the prefix?
-        let title = cleanTitle(line)
-        if (!isLikelyChapterTitle(title)) {
-          title = ''
-          // Otherwise the first plausible line below the "Chapter N" label.
-          for (let j = i + 1; j < Math.min(lines.length, i + 9); j++) {
-            const cand = lines[j].trim()
-            if (!cand) continue
-            if (isLikelyChapterTitle(cand)) {
-              title = cand.replace(/[:.…\s]+$/, '').trim()
-              break
-            }
-          }
+        number = parseInt(m[1], 10)
+        titleStart = i
+        sameLine = line.slice(m[0].length)
+      } else if (/^(?:chapter|chap)\.?\s*$/i.test(line)) {
+        // "CHAPTER" alone; the number is often the next line by itself.
+        let j = i + 1
+        while (j < Math.min(lines.length, i + 4) && !lines[j].trim()) j++
+        const numLine = (lines[j] ?? '').trim()
+        if (/^\d{1,2}$/.test(numLine)) {
+          number = parseInt(numLine, 10)
+          titleStart = j
         }
-        return { number, title: title.length >= 4 ? title : null }
+      }
+
+      if (number == null || titleStart < 0) continue
+
+      // Title: remainder of the marker line first, then consecutive plausible
+      // lines below (NCERT splits titles like "Chemical Reactions" /
+      // "and Equations" across two lines).
+      let title = cleanTitle(sameLine)
+      if (!isLikelyChapterTitle(title)) {
+        title = ''
+        const collected: string[] = []
+        for (let j = titleStart + 1; j < Math.min(lines.length, titleStart + 7); j++) {
+          const cand = lines[j].trim()
+          if (!cand) {
+            if (collected.length > 0) break
+            continue
+          }
+          if (!isLikelyChapterTitle(cand) || /^\d/.test(cand)) break
+          collected.push(cand.replace(/[:.…\s]+$/, '').trim())
+          if (collected.length >= 3) break
+        }
+        title = collected.join(' ')
+      }
+      return { number, title: title.length >= 4 ? title : null }
+    }
+  }
+  // Last resort: a numbered opener line ("1 Chemical Reactions and
+  // Equations") in the first two pages, kept conservative to avoid exercise
+  // lists and page numbers. A single-word title ("1 Waves") is only accepted
+  // when the line stands alone on the opener.
+  for (let p = 0; p < Math.min(pages.length, 2); p++) {
+    const lines = pages[p].split('\n')
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].trim().match(/^(\d{1,2})\.?\s+([A-Z].{4,60})$/)
+      if (m) {
+        const n = parseInt(m[1], 10)
+        const title = cleanTitle(m[2])
+        const wordCount = title.split(/\s+/).length
+        const standsAlone = !(lines[i + 1] ?? '').trim()
+        if (n >= 1 && n <= 30 && isLikelyChapterTitle(title) && (wordCount >= 2 || standsAlone)) {
+          return { number: n, title }
+        }
       }
     }
   }

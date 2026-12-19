@@ -298,6 +298,10 @@ export default async function CurriculumEntityPage({
                       PDF file <span className="text-rose-600">*</span>
                     </label>
                     <input id="pdf_file" name="file" type="file" accept="application/pdf" required className="input pt-1.5" />
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Parsing can take a few seconds for larger PDFs — scanned (image-only) PDFs will store fine but
+                      can&apos;t auto-fill topics.
+                    </p>
                   </div>
                 </div>
               </ActionForm>

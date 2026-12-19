@@ -102,13 +102,20 @@ export async function extractDocumentIntelligence(opts: {
   kind: string
   knownChapterTitle?: string | null
   subjectName?: string | null
+  timeoutMs?: number
 }): Promise<DocIntelligence> {
   const fallback = heuristic(opts.pages, opts.kind, opts.knownChapterTitle ?? null)
+  // Scanned / image-only PDFs have no text layer — there is nothing for the
+  // model to analyse, so skip the (slow) AI call entirely.
+  const totalChars = opts.pages.reduce((sum, p) => sum + (p?.length ?? 0), 0)
+  if (totalChars < 200) {
+    return { ...fallback, notes: 'No text layer detected (scanned or image-only PDF) — AI analysis skipped.' }
+  }
   try {
     const parsed = await chatJson(
       INTEL_SYSTEM,
       buildExcerpt(opts.pages),
-      { temperature: 0.2, timeoutMs: 90_000 }
+      { temperature: 0.2, timeoutMs: opts.timeoutMs ?? 90_000 }
     )
     const src = typeof parsed.document_title === 'string' ? parsed.document_title.trim().slice(0, 160) : ''
     const rawTopics = Array.isArray(parsed.topics) ? parsed.topics.map((t) => String(t).trim().slice(0, 120)).filter(Boolean) : []
