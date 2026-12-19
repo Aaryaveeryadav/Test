@@ -6,7 +6,8 @@ import { CURRICULUM_ENTITIES, CURRICULUM_ORDER, type EntityDef } from '@/lib/cur
 import { ActionForm } from '@/components/action-form'
 import { RowActions } from '@/components/row-actions'
 import { Badge, Card, CardTitle, EmptyState, PageHeader } from '@/components/ui'
-import { archiveCurriculumEntity, upsertCurriculumEntity, uploadChapterPdf } from '@/actions/master-actions'
+import { archiveCurriculumEntity, upsertCurriculumEntity } from '@/actions/master-actions'
+import { ChapterPdfUploader } from '@/components/chapter-pdf-uploader'
 
 export const metadata = { title: 'Curriculum' }
 
@@ -93,6 +94,7 @@ export default async function CurriculumEntityPage({
   // Upload card options: every subject (sorted for a 162-row list), every chapter.
   const subjectOptions = [...refSelectOptions.subjects].sort((a, b) => a.label.localeCompare(b.label))
   const chapterOptions = refSelectOptions.chapters
+  const maxUploadMb = Number(process.env.MAX_UPLOAD_MB || 25)
 
   return (
     <>
@@ -259,52 +261,12 @@ export default async function CurriculumEntityPage({
                 count, and creates draft topics from the chapter&apos;s section headings — review them in the
                 Topics tab, and find the PDF under Books &amp; documents to approve &amp; index it for the tutor.
               </p>
-              <ActionForm action={uploadChapterPdf} submitLabel="Upload PDF & extract topics">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="label" htmlFor="subject_id">
-                      Subject <span className="text-rose-600">*</span>
-                    </label>
-                    <select id="subject_id" name="subject_id" className="input" required defaultValue={parentId ?? ''}>
-                      <option value="">— choose a subject —</option>
-                      {subjectOptions.map(({ value, label }) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="label" htmlFor="chapter_id">Chapter</label>
-                    <select id="chapter_id" name="chapter_id" className="input" defaultValue="new">
-                      <option value="new">➕ Auto-create from this PDF (recommended)</option>
-                      {chapterOptions.length > 0 ? (
-                        <optgroup label="Existing chapters">
-                          {chapterOptions.map(({ value, label }) => (
-                            <option key={value} value={value}>
-                              {label}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ) : null}
-                    </select>
-                    <p className="mt-1 text-[11px] text-slate-500">
-                      Auto-create reads the chapter number &amp; title from the PDF (or its filename) and attaches
-                      to the existing chapter when one with the same number is already there.
-                    </p>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="label" htmlFor="pdf_file">
-                      PDF file <span className="text-rose-600">*</span>
-                    </label>
-                    <input id="pdf_file" name="file" type="file" accept="application/pdf" required className="input pt-1.5" />
-                    <p className="mt-1 text-[11px] text-slate-500">
-                      Parsing can take a few seconds for larger PDFs — scanned (image-only) PDFs will store fine but
-                      can&apos;t auto-fill topics.
-                    </p>
-                  </div>
-                </div>
-              </ActionForm>
+              <ChapterPdfUploader
+                subjects={subjectOptions}
+                chapters={chapterOptions}
+                defaultSubjectId={parentId ?? ''}
+                maxMb={maxUploadMb}
+              />
             </Card>
           ) : null}
         </div>
