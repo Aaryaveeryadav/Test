@@ -662,6 +662,10 @@ export async function uploadChapterPdf(_prev: ActionState, formData: FormData): 
 
   const pageCount = result.numpages || result.pages.length
   if (pageCount === 0) return fail('No pages could be read from this PDF.')
+  // Real text content (whitespace excluded) — gates the AI pass and drives
+  // the "scanned PDF" warning in the result message.
+  const textChars = result.pages.reduce((sum, p) => sum + p.replace(/\s/g, '').length, 0)
+  const blankPages = result.pages.filter((p) => p.trim().length === 0).length
 
   // Auto-create (or match) the chapter from the PDF text / filename.
   let chapterNote = ''
@@ -701,11 +705,14 @@ export async function uploadChapterPdf(_prev: ActionState, formData: FormData): 
   if (docErr || !doc) return fail('Could not record the document.')
 
   // Same document-intelligence pass as the master upload flow (best-effort).
+  // Capped at 25 s here so the upload button never hangs on a slow model —
+  // the heuristic result is used when the AI call fails or times out.
   try {
     const intel = await extractDocumentIntelligence({
       pages: result.pages,
       kind: 'textbook',
-      knownChapterTitle: `${chapter.number}. ${chapter.title}`
+      knownChapterTitle: `${chapter.number}. ${chapter.title}`,
+      timeoutMs: 25_000
     })
     await admin.from('documents').update({ ai_meta: intel }).eq('id', doc.id)
   } catch (err) {
@@ -743,19 +750,30 @@ export async function uploadChapterPdf(_prev: ActionState, formData: FormData): 
       pages: pageCount,
       topics_created: newTitles.length,
       document_id: doc.id,
-      chapter_created: chapterNote.startsWith('Created')
+      chapter_created: chapterNote.startsWith('Created'),
+      text_chars: textChars
     }
   })
   revalidatePath('/master/curriculum/chapters')
   revalidatePath('/master/curriculum/topics')
   revalidatePath('/master/documents')
+  const head =
+    `Chapter ${chapter.number} “${chapter.title}” (${subject.name}): stored ${pageCount} pages. ` +
+    chapterNote
+  if (textChars < 200) {
+    return {
+      success:
+        head +
+        `This PDF has no readable text layer (${blankPages} of ${pageCount} pages were empty — likely scanned images), so the chapter title came from the filename and no topics could be extracted. ` +
+        'Add topics manually in the Topics tab (or rename the chapter via Edit), or upload an OCR\u2019d / text-based PDF to auto-fill them.'
+    }
+  }
   return {
     success:
-      `Chapter ${chapter.number} “${chapter.title}” (${subject.name}): stored ${pageCount} pages. ` +
-      chapterNote +
+      head +
       (newTitles.length > 0
         ? `Created ${newTitles.length} draft topic${newTitles.length === 1 ? '' : 's'} from the chapter's headings — review them in Topics. `
-        : 'No section headings were detected, so no topics were auto-created — add topics manually. ') +
+        : 'The PDF has text but no section headings were detected, so no topics were auto-created — add topics manually. ') +
       'Approve & index the PDF under Books & documents so the tutor can cite it.'
   }
 }
