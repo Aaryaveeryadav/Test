@@ -90,6 +90,9 @@ export default async function CurriculumEntityPage({
   for (const t of topics) topicsPerChapter.set(String(t.chapter_id), (topicsPerChapter.get(String(t.chapter_id)) ?? 0) + 1)
 
   const showChapterExtras = entity === 'chapters'
+  // Upload card options: every subject (sorted for a 162-row list), every chapter.
+  const subjectOptions = [...refSelectOptions.subjects].sort((a, b) => a.label.localeCompare(b.label))
+  const chapterOptions = refSelectOptions.chapters
 
   return (
     <>
@@ -249,21 +252,22 @@ export default async function CurriculumEntityPage({
 
           {showChapterExtras ? (
             <Card>
-              <CardTitle>Upload a chapter PDF (auto-fills topics &amp; page count)</CardTitle>
+              <CardTitle>Upload a chapter PDF (auto-fills chapter, topics &amp; page count)</CardTitle>
               <p className="mb-3 text-xs text-slate-500">
-                Choose a chapter and upload its PDF (text-based, max 25 MB). The platform stores the page count and
-                creates draft topics from the chapter&apos;s section headings — review them in the Topics tab, and find
-                the PDF under Books &amp; documents to approve &amp; index it for the tutor.
+                Pick the subject, then upload its chapter PDF (text-based, max 25 MB). The platform reads the
+                chapter number and title straight from the PDF (falling back to the filename), stores the page
+                count, and creates draft topics from the chapter&apos;s section headings — review them in the
+                Topics tab, and find the PDF under Books &amp; documents to approve &amp; index it for the tutor.
               </p>
               <ActionForm action={uploadChapterPdf} submitLabel="Upload PDF & extract topics">
-                <div className="grid gap-3 sm:grid-cols-[1fr_260px]">
+                <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="label" htmlFor="chapter_id">
-                      Chapter <span className="text-rose-600">*</span>
+                    <label className="label" htmlFor="subject_id">
+                      Subject <span className="text-rose-600">*</span>
                     </label>
-                    <select id="chapter_id" name="chapter_id" className="input" required>
-                      <option value="">—</option>
-                      {[...chapterChain.entries()].map(([value, label]) => (
+                    <select id="subject_id" name="subject_id" className="input" required defaultValue={parentId ?? ''}>
+                      <option value="">— choose a subject —</option>
+                      {subjectOptions.map(({ value, label }) => (
                         <option key={value} value={value}>
                           {label}
                         </option>
@@ -271,6 +275,25 @@ export default async function CurriculumEntityPage({
                     </select>
                   </div>
                   <div>
+                    <label className="label" htmlFor="chapter_id">Chapter</label>
+                    <select id="chapter_id" name="chapter_id" className="input" defaultValue="new">
+                      <option value="new">➕ Auto-create from this PDF (recommended)</option>
+                      {chapterOptions.length > 0 ? (
+                        <optgroup label="Existing chapters">
+                          {chapterOptions.map(({ value, label }) => (
+                            <option key={value} value={value}>
+                              {label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ) : null}
+                    </select>
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Auto-create reads the chapter number &amp; title from the PDF (or its filename) and attaches
+                      to the existing chapter when one with the same number is already there.
+                    </p>
+                  </div>
+                  <div className="sm:col-span-2">
                     <label className="label" htmlFor="pdf_file">
                       PDF file <span className="text-rose-600">*</span>
                     </label>
