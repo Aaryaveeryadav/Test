@@ -11,18 +11,26 @@ const BASE_URL = (process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434').repla
 const CHAT_MODEL = process.env.OLLAMA_CHAT_MODEL || 'llama3.1:8b'
 const EMBED_MODEL = process.env.OLLAMA_EMBED_MODEL || 'nomic-embed-text'
 const MAX_CONCURRENT = Number(process.env.AI_MAX_CONCURRENT || 2)
+// Optional "user:password" sent as HTTP Basic auth to reach the model server.
+// Needed only when the Ollama tunnel is protected with ngrok --basic-auth (or
+// an equivalent reverse-proxy rule). Empty/unset = no Authorization header.
+const BASIC_AUTH = process.env.OLLAMA_BASIC_AUTH || ''
 
 /**
  * Headers for every Ollama call. `ngrok-skip-browser-warning` is ignored by
  * Ollama/cloudflared but tells ngrok's free tier not to serve its interstitial
  * page to server-to-server requests — required when the model is reached
- * through an ngrok tunnel.
+ * through an ngrok tunnel. When OLLAMA_BASIC_AUTH is set, a Basic
+ * Authorization header is added so ngrok's basic-auth endpoint lets the
+ * request through to Ollama.
  */
 function ollamaHeaders(): Record<string, string> {
-  return {
+  const headers: Record<string, string> = {
     'content-type': 'application/json',
     'ngrok-skip-browser-warning': 'sahayak-tutor'
   }
+  if (BASIC_AUTH) headers['authorization'] = `Basic ${Buffer.from(BASIC_AUTH, 'utf8').toString('base64')}`
+  return headers
 }
 
 export type OllamaStatus = 'offline' | 'overloaded' | 'timeout' | 'error'

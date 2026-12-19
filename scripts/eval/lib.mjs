@@ -20,6 +20,7 @@ import { readFileSync } from 'node:fs'
 export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
 export const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
 export const OLLAMA = (process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434').replace(/\/$/, '')
+const BASIC_AUTH = process.env.OLLAMA_BASIC_AUTH || '' // "user:password" — only when the tunnel enforces basic auth
 export const EMBED_MODEL = process.env.OLLAMA_EMBED_MODEL || 'nomic-embed-text'
 export const DEFAULT_CHAT_MODEL = process.env.OLLAMA_CHAT_MODEL || 'llama3.1:8b'
 export const TEMPERATURE = 0.4
@@ -46,10 +47,17 @@ export function hasFlag(name) {
   return process.argv.includes(`--${name}`)
 }
 
+/** Headers for Ollama calls — mirrors src/lib/ai/ollama.ts (basic auth when configured). */
+export function ollamaHeaders(extra = {}) {
+  const headers = { 'content-type': 'application/json', ...extra }
+  if (BASIC_AUTH) headers['authorization'] = `Basic ${Buffer.from(BASIC_AUTH, 'utf8').toString('base64')}`
+  return headers
+}
+
 export async function embed(text, timeoutMs = 20000) {
   const res = await fetch(`${OLLAMA}/api/embed`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: ollamaHeaders(),
     body: JSON.stringify({ model: EMBED_MODEL, input: text }),
     signal: AbortSignal.timeout(timeoutMs)
   })
@@ -224,7 +232,7 @@ export async function chatJson(model, system, user, timeoutMs = 120000) {
   try {
     const res = await fetch(`${OLLAMA}/api/chat`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: ollamaHeaders(),
       body: JSON.stringify({
         model,
         messages: [
@@ -261,7 +269,7 @@ export async function chatJson(model, system, user, timeoutMs = 120000) {
 /** VRAM/size residency of loaded models (Ollama /api/ps — same as `ollama ps`). */
 export async function modelStats() {
   try {
-    const res = await fetch(`${OLLAMA}/api/ps`, { signal: AbortSignal.timeout(5000) })
+    const res = await fetch(`${OLLAMA}/api/ps`, { headers: ollamaHeaders(), signal: AbortSignal.timeout(5000) })
     if (!res.ok) return null
     const json = await res.json()
     return (json.models ?? []).map((m) => ({
