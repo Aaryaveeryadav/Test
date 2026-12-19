@@ -69,14 +69,14 @@ export function ChapterPdfUploader({
         return
       }
 
-      // Step 2: browser → storage, with upload progress. The URL is built the
-      // same way supabase-js uploadToSignedUrl does it (token query param).
-      const url = `${begin.baseUrl}/storage/v1/object/upload/sign/${begin.path}?token=${begin.token}`
+      // Step 2: browser → storage, with upload progress. The signed URL from
+      // step 1 is absolute and carries bucket, path and one-time token — used
+      // verbatim (rebuilding it from the token drops the bucket → 400).
       const up = new FormData()
       up.set('file', file)
       await new Promise<void>((resolve, reject) => {
         const xhr = new XMLHttpRequest()
-        xhr.open('POST', url)
+        xhr.open('POST', begin.signedUrl)
         xhr.setRequestHeader('x-upsert', 'false')
         xhr.upload.onprogress = (ev) => {
           if (ev.lengthComputable) setPct(Math.round((ev.loaded / ev.total) * 100))
@@ -84,7 +84,13 @@ export function ChapterPdfUploader({
         xhr.onload = () =>
           xhr.status >= 200 && xhr.status < 300
             ? resolve()
-            : reject(new Error(`Storage rejected the file (status ${xhr.status}).`))
+            : reject(
+                new Error(
+                  xhr.status === 400
+                    ? 'Storage rejected the file (400) — the upload link expired or was already used. Please try again.'
+                    : `Storage rejected the file (status ${xhr.status}).`
+                )
+              )
         xhr.onerror = () => reject(new Error('Network error while uploading to storage.'))
         xhr.send(up)
       })

@@ -99,6 +99,6 @@ export interface ActionState {
 
 /** Result of beginChapterPdfUpload — hands the browser a signed upload target. */
 export type BeginChapterUploadResult =
-  | { ok: true; path: string; token: string; baseUrl: string }
+  | { ok: true; path: string; signedUrl: string }
   | { ok: false; error: string }
 

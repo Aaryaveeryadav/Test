@@ -629,12 +629,11 @@ export async function beginChapterPdfUpload(formData: FormData): Promise<BeginCh
   if (error || !signed) {
     return { ok: false, error: `Could not start the upload: ${error?.message ?? 'no signed URL returned'}` }
   }
-  return {
-    ok: true,
-    path,
-    token: signed.token,
-    baseUrl: (process.env.NEXT_PUBLIC_SUPABASE_URL ?? '').replace(/\/$/, '')
-  }
+  // signedUrl is already ABSOLUTE (storage-js resolves it against the storage
+  // origin) and contains bucket + path + one-time token — the browser must
+  // use it verbatim; rebuilding it from the token alone loses the bucket and
+  // storage answers 400.
+  return { ok: true, path, signedUrl: signed.signedUrl }
 }
 
 /**
