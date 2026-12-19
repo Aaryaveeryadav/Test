@@ -2,13 +2,15 @@
 
 import { useRef, useState } from 'react'
 import { beginChapterPdfUpload, completeChapterPdfUpload } from '@/actions/master-actions'
+import { createClient } from '@/lib/supabase/client'
 
 /**
  * Chapter-PDF upload card: uploads the file DIRECTLY from the browser to
- * Supabase Storage (one-time signed URL), then asks the server to parse it.
- * This bypasses the ~4.5 MB serverless request-body cap on Vercel — the
- * advertised 25 MB really works. All failures are shown inline; nothing here
- * can throw into the route error boundary.
+ * Supabase Storage (one-time signed upload token via supabase-js
+ * uploadToSignedUrl), then asks the server to parse it. This bypasses the
+ * ~4.5 MB serverless request-body cap on Vercel — the advertised 25 MB really
+ * works. All failures are shown inline; nothing here can throw into the route
+ * error boundary.
  */
 export function ChapterPdfUploader({
   subjects,
@@ -26,7 +28,6 @@ export function ChapterPdfUploader({
   const [chapterChoice, setChapterChoice] = useState('new')
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState<'' | 'uploading' | 'parsing'>('')
-  const [pct, setPct] = useState(0)
   const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null)
 
   function pickFile(f: File | null) {
@@ -57,7 +58,7 @@ export function ChapterPdfUploader({
     }
 
     setBusy('uploading')
-    setPct(0)
+
     try {
       // Step 1: server issues a one-time signed upload URL.
       const fd = new FormData()
@@ -69,31 +70,22 @@ export function ChapterPdfUploader({
         return
       }
 
-      // Step 2: browser → storage, with upload progress. The signed URL from
-      // step 1 is absolute and carries bucket, path and one-time token — used
-      // verbatim (rebuilding it from the token drops the bucket → 400).
-      const up = new FormData()
-      up.set('file', file)
-      await new Promise<void>((resolve, reject) => {
-        const xhr = new XMLHttpRequest()
-        xhr.open('POST', begin.signedUrl)
-        xhr.setRequestHeader('x-upsert', 'false')
-        xhr.upload.onprogress = (ev) => {
-          if (ev.lengthComputable) setPct(Math.round((ev.loaded / ev.total) * 100))
-        }
-        xhr.onload = () =>
-          xhr.status >= 200 && xhr.status < 300
-            ? resolve()
-            : reject(
-                new Error(
-                  xhr.status === 400
-                    ? 'Storage rejected the file (400) — the upload link expired or was already used. Please try again.'
-                    : `Storage rejected the file (status ${xhr.status}).`
-                )
-              )
-        xhr.onerror = () => reject(new Error('Network error while uploading to storage.'))
-        xhr.send(up)
-      })
+      // Step 2: browser → storage using supabase-js uploadToSignedUrl — it
+      // sends the apikey/authorization headers and cacheControl field the
+      // storage API requires (a bare XHR without them gets 400).
+      const supabase = createClient()
+      const { error: upErr } = await supabase.storage
+        .from('documents')
+        .uploadToSignedUrl(begin.path, begin.token, file, {
+          cacheControl: '3600',
+          contentType: 'application/pdf',
+          upsert: false
+        })
+      if (upErr) {
+        throw new Error(
+          `Storage rejected the file: ${upErr.message}. If this repeats, the one-time upload link may have expired — try once more.`
+        )
+      }
 
       // Step 3: server downloads from storage, parses, creates chapter/topics.
       setBusy('parsing')
@@ -114,7 +106,6 @@ export function ChapterPdfUploader({
       setMsg({ kind: 'error', text: `Upload failed: ${(err as Error).message}` })
     } finally {
       setBusy('')
-      setPct(0)
     }
   }
 
@@ -190,9 +181,9 @@ export function ChapterPdfUploader({
       {busy === 'uploading' ? (
         <div className="mt-3" role="status" aria-live="polite">
           <div className="h-2 w-full overflow-hidden rounded-full bg-stone-200">
-            <div className="h-full rounded-full bg-rose-600 transition-all" style={{ width: `${Math.max(pct, 4)}%` }} />
+            <div className="h-full w-1/3 animate-pulse rounded-full bg-rose-600" />
           </div>
-          <p className="mt-1 text-xs text-slate-500">Uploading… {pct}%</p>
+          <p className="mt-1 text-xs text-slate-500">Uploading to secure storage…</p>
         </div>
       ) : null}
       {busy === 'parsing' ? (
