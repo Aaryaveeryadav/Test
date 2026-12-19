@@ -20,3 +20,7 @@ next-env.d.ts
 *.pem
 npm-debug.log*
 .vercel
+
+# Local bulk-ingest content (PDFs stay local — never committed)
+content/pdfs/*
+!content/pdfs/README.md
