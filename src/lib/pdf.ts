@@ -89,3 +89,92 @@ export function topicTitlesFromPages(pages: string[]): string[] {
   }
   return out.slice(0, 15)
 }
+
+// ---------------------------------------------------------------------------
+// Chapter metadata detection: figure out the chapter number/title straight
+// from the PDF (chapter-opener pages) or the filename, so a chapter PDF can be
+// uploaded without having to create the chapter row first.
+// ---------------------------------------------------------------------------
+
+export interface ChapterMeta {
+  number: number | null
+  title: string | null
+}
+
+const BAD_TITLE =
+  /^(chapter|chap|contents|foreword|preface|acknowledgements|acknowledgments|notes|answers?|glossary|index|bibliography)\b/i
+
+function isLikelyChapterTitle(s: string): boolean {
+  const t = s.trim()
+  if (t.length < 4 || t.length > 90) return false
+  if (/^\d+$/.test(t)) return false
+  if (BAD_TITLE.test(t)) return false
+  if (t.split(/\s+/).length > 14) return false
+  return true
+}
+
+/** "ncert-book-class-10-science-chapter-1.pdf" → number 1 (title is a weak guess). */
+export function chapterMetaFromFilename(name: string): ChapterMeta {
+  const stem = name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim()
+  let number: number | null = null
+  const numMatch =
+    stem.match(/(?:chapter|chap|ch|pter|part)\s*(\d{1,2})\b/i) ??
+    stem.match(/\b(\d{1,2})\s*$/)
+  if (numMatch) {
+    const n = parseInt(numMatch[1], 10)
+    if (n >= 1 && n <= 30) number = n
+  }
+  let title: string | null = stem
+    .replace(/(?:chapter|chap|ch|pter)\s*\d+/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  title = title.length >= 4 && isLikelyChapterTitle(title)
+    ? title.charAt(0).toUpperCase() + title.slice(1)
+    : null
+  return { number, title }
+}
+
+/**
+ * Read the chapter number/title from the opener pages of a chapter PDF.
+ * NCERT-style openers say "Chapter 1" with the title on the same or the next
+ * line(s); other books often number headings ("1. Chemical Reactions…").
+ */
+export function chapterMetaFromPages(pages: string[]): ChapterMeta {
+  const scan = Math.min(pages.length, 4)
+  for (let p = 0; p < scan; p++) {
+    const lines = pages[p].split('\n')
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim()
+      const m = line.match(/^(?:chapter|chap)\.?\s*(\d{1,2})\b/i)
+      if (m) {
+        const number = parseInt(m[1], 10)
+        // Title on the same line after the prefix?
+        let title = cleanTitle(line)
+        if (!isLikelyChapterTitle(title)) {
+          title = ''
+          // Otherwise the first plausible line below the "Chapter N" label.
+          for (let j = i + 1; j < Math.min(lines.length, i + 9); j++) {
+            const cand = lines[j].trim()
+            if (!cand) continue
+            if (isLikelyChapterTitle(cand)) {
+              title = cand.replace(/[:.…\s]+$/, '').trim()
+              break
+            }
+          }
+        }
+        return { number, title: title.length >= 4 ? title : null }
+      }
+    }
+  }
+  return { number: null, title: null }
+}
+
+/** Pages first, filename as fallback — the PDF text is authoritative. */
+export function detectChapterMeta(pages: string[], filename: string): ChapterMeta {
+  const fromPages = chapterMetaFromPages(pages)
+  const fromFile = chapterMetaFromFilename(filename)
+  return {
+    number: fromPages.number ?? fromFile.number,
+    title: fromPages.title ?? fromFile.title
+  }
+}

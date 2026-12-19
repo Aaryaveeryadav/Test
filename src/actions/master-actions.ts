@@ -6,7 +6,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { audit } from '@/lib/audit'
 import { num, optStr, str } from '@/lib/form'
 import { syncPyqChunk, removePyqChunk, indexDocumentPages } from '@/lib/rag-sync'
-import { extractPdfPages, topicTitlesFromPages } from '@/lib/pdf'
+import { chapterMetaFromFilename, detectChapterMeta, extractPdfPages, topicTitlesFromPages } from '@/lib/pdf'
 import { extractDocumentIntelligence } from '@/lib/ai/doc-intel'
 import type { ActionState } from '@/lib/types'
 
@@ -544,16 +544,57 @@ export async function rejectDocument(_prev: ActionState, formData: FormData): Pr
 }
 
 // ---------------------------------------------------------------------------
-// Chapter PDF upload: stores the PDF, records the page count, and auto-creates
-// draft topics from the chapter's section headings.
+// Chapter PDF upload: picks the subject, stores the PDF, records the page
+// count, and auto-creates draft topics from the chapter's section headings.
+// The chapter itself can be auto-created: the chapter number/title are read
+// from the PDF's opener pages (falling back to the filename), and if a chapter
+// with the same number already exists in the subject the PDF attaches there.
 // ---------------------------------------------------------------------------
+
+type ChapterRow = { id: string; number: number; title: string; subject_id: string }
+
+async function resolveOrCreateChapter(
+  admin: ReturnType<typeof createAdminClient>,
+  subjectId: string,
+  number: number | null,
+  title: string | null
+): Promise<ChapterRow> {
+  // Fall back to "next free number" when the PDF/filename gave no usable one.
+  let resolved = number
+  if (resolved == null) {
+    const { data: sib } = await admin
+      .from('chapters')
+      .select('number')
+      .eq('subject_id', subjectId)
+      .order('number')
+    const nums = (sib ?? []).map((c) => Number(c.number))
+    resolved = nums.length > 0 ? Math.max(...nums) + 1 : 1
+  }
+  const resolvedTitle = title && title.trim().length >= 4 ? title.trim() : `Chapter ${resolved}`
+  const { data, error } = await admin
+    .from('chapters')
+    .insert({ subject_id: subjectId, number: resolved, title: resolvedTitle })
+    .select('id, number, title, subject_id')
+    .single()
+  if (!error && data) return data as ChapterRow
+  // Unique (subject_id, number) race against another upload — attach instead.
+  const { data: existing } = await admin
+    .from('chapters')
+    .select('id, number, title, subject_id')
+    .eq('subject_id', subjectId)
+    .eq('number', resolved)
+    .maybeSingle()
+  if (existing) return existing as ChapterRow
+  throw new Error(error?.message ?? 'Could not create the chapter row.')
+}
 
 export async function uploadChapterPdf(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const profile = await requireRole('master_admin')
-  const chapterId = str(formData, 'chapter_id')
+  const subjectId = str(formData, 'subject_id')
+  const chapterChoice = str(formData, 'chapter_id') // '' | 'new' | chapter uuid
   const file = formData.get('file')
 
-  if (!chapterId) return fail('Please choose the chapter.')
+  if (!subjectId) return fail('Please choose the subject.')
   if (!(file instanceof File) || file.size === 0) return fail('Please choose a PDF file.')
   const maxBytes = (Number(process.env.MAX_UPLOAD_MB || 25)) * 1024 * 1024
   if (file.size > maxBytes) return fail(`File is too large (max ${Math.round(maxBytes / 1024 / 1024)} MB).`)
@@ -562,12 +603,27 @@ export async function uploadChapterPdf(_prev: ActionState, formData: FormData): 
   }
 
   const admin = createAdminClient()
-  const { data: chapter } = await admin
-    .from('chapters')
-    .select('id, number, title, subject_id')
-    .eq('id', chapterId)
+  const { data: subject } = await admin
+    .from('subjects')
+    .select('id, name, status')
+    .eq('id', subjectId)
     .maybeSingle()
-  if (!chapter) return fail('Chapter not found.')
+  if (!subject) return fail('Subject not found.')
+
+  // Existing chapter is optional now. Empty or "new" = create it from the PDF.
+  let chapter: ChapterRow | null = null
+  if (chapterChoice && chapterChoice !== 'new') {
+    const { data } = await admin
+      .from('chapters')
+      .select('id, number, title, subject_id')
+      .eq('id', chapterChoice)
+      .maybeSingle()
+    if (!data) return fail('Chapter not found.')
+    if (data.subject_id !== subjectId) {
+      return fail('That chapter belongs to a different subject — pick a matching subject or use auto-create.')
+    }
+    chapter = data as ChapterRow
+  }
 
   const buffer = Buffer.from(await file.arrayBuffer())
   if (!pdfMagicOk(buffer)) return fail('This file does not look like a valid PDF.')
@@ -580,15 +636,20 @@ export async function uploadChapterPdf(_prev: ActionState, formData: FormData): 
     .upload(path, buffer, { contentType: 'application/pdf', upsert: false })
   if (upErr) return fail(`Upload failed: ${upErr.message}`)
 
+  const fromFilename = chapterMetaFromFilename(file.name)
+
   let result: { pages: string[]; numpages: number }
   try {
     result = await extractPdfPages(buffer)
   } catch (err) {
     console.error('chapter_pdf_parse_failed', (err as Error).message)
-    // Keep the file (still reviewable in Books & documents) but mark it uploaded.
+    // Keep the file (still reviewable in Books & documents) but mark it
+    // uploaded. In auto-create mode the chapter still gets created from the
+    // filename so the document is not orphaned without a chapter.
+    if (!chapter) chapter = await resolveOrCreateChapter(admin, subjectId, fromFilename.number, fromFilename.title)
     await admin.from('documents').insert({
       owner_scope: 'master',
-      subject_id: chapter.subject_id,
+      subject_id: subjectId,
       chapter_id: chapter.id,
       kind: 'textbook',
       title: `${chapter.number}. ${chapter.title} — chapter PDF`,
@@ -602,11 +663,31 @@ export async function uploadChapterPdf(_prev: ActionState, formData: FormData): 
   const pageCount = result.numpages || result.pages.length
   if (pageCount === 0) return fail('No pages could be read from this PDF.')
 
+  // Auto-create (or match) the chapter from the PDF text / filename.
+  let chapterNote = ''
+  if (!chapter) {
+    const meta = detectChapterMeta(result.pages, file.name)
+    const { data: siblings } = await admin
+      .from('chapters')
+      .select('id, number, title, subject_id')
+      .eq('subject_id', subjectId)
+      .order('number')
+    const list = (siblings ?? []) as ChapterRow[]
+    const match = meta.number != null ? list.find((c) => c.number === meta.number) : undefined
+    if (match) {
+      chapter = match
+      chapterNote = `Matched to existing Chapter ${chapter.number} “${chapter.title}”. `
+    } else {
+      chapter = await resolveOrCreateChapter(admin, subjectId, meta.number, meta.title)
+      chapterNote = `Created Chapter ${chapter.number} “${chapter.title}” automatically. `
+    }
+  }
+
   const { data: doc, error: docErr } = await admin
     .from('documents')
     .insert({
       owner_scope: 'master',
-      subject_id: chapter.subject_id,
+      subject_id: subjectId,
       chapter_id: chapter.id,
       kind: 'textbook',
       title: `${chapter.number}. ${chapter.title} — chapter PDF`,
@@ -658,14 +739,20 @@ export async function uploadChapterPdf(_prev: ActionState, formData: FormData): 
     action: 'curriculum.chapters.pdf_uploaded',
     entity: 'chapters',
     entityId: chapter.id,
-    details: { pages: pageCount, topics_created: newTitles.length, document_id: doc.id }
+    details: {
+      pages: pageCount,
+      topics_created: newTitles.length,
+      document_id: doc.id,
+      chapter_created: chapterNote.startsWith('Created')
+    }
   })
   revalidatePath('/master/curriculum/chapters')
   revalidatePath('/master/curriculum/topics')
   revalidatePath('/master/documents')
   return {
     success:
-      `Stored ${pageCount} pages and set the chapter page count. ` +
+      `Chapter ${chapter.number} “${chapter.title}” (${subject.name}): stored ${pageCount} pages. ` +
+      chapterNote +
       (newTitles.length > 0
         ? `Created ${newTitles.length} draft topic${newTitles.length === 1 ? '' : 's'} from the chapter's headings — review them in Topics. `
         : 'No section headings were detected, so no topics were auto-created — add topics manually. ') +
