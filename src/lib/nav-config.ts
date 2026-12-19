@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  Bookmark,
   CalendarCheck,
   ClipboardCheck,
   FileText,
@@ -9,8 +10,10 @@ import {
   Library,
   ListChecks,
   MessageCircleQuestion,
+  NotebookPen,
   Scale,
   School,
+  Sun,
   TrendingUp,
   UserCog,
   Users
@@ -45,11 +48,14 @@ export const NAV_GROUPS: Record<Role, NavGroup[]> = {
       label: 'Learn',
       items: [
         { href: '/student', label: 'Home', icon: Home },
+        { href: '/student/today', label: 'Today', icon: Sun, match: '/student/today' },
         { href: '/student/learn', label: 'Learning path', icon: Layers, match: '/student/learn' },
         { href: '/student/tutor', label: 'Ask a question', icon: MessageCircleQuestion },
         { href: '/student/practice', label: 'Practice', icon: ListChecks },
+        { href: '/student/paper', label: 'Practice paper', icon: NotebookPen, match: '/student/paper' },
         { href: '/student/assignments', label: 'Assignments', icon: ClipboardCheck },
         { href: '/student/mistakes', label: 'Mistake notebook', icon: FileText },
+        { href: '/student/saved', label: 'Saved questions', icon: Bookmark },
         { href: '/student/progress', label: 'My progress', icon: TrendingUp },
         { href: '/student/exam', label: 'Exam prep', icon: CalendarCheck }
       ]

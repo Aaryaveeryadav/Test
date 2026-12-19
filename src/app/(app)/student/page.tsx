@@ -236,6 +236,13 @@ export default async function StudentDashboard() {
             </ul>
           </div>
         ) : null}
+
+        <p className="mt-4 border-t border-stone-100 pt-3 text-sm text-stone-600">
+          Want the whole day in one list — mistakes to clear, exam-plan tasks, revision and practice?{' '}
+          <Link href="/student/today" className="font-semibold text-rose-600 hover:underline">
+            Open your Today queue →
+          </Link>
+        </p>
       </section>
 
       <DailyTaskCard doneToday={doneToday} lang={lang} />

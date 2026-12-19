@@ -4,7 +4,7 @@ import { getTeacherAssignments } from '@/lib/data'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ActionForm } from '@/components/action-form'
 import { Badge, Card, CardTitle, EmptyState, PageHeader } from '@/components/ui'
-import { resolveFlag, reviewAiAnswer } from '@/actions/teacher-actions'
+import { resolveFlag, resolveQuestionFlag, reviewAiAnswer } from '@/actions/teacher-actions'
 import { formatDateTime, truncate } from '@/lib/utils'
 
 export const metadata = { title: 'Review' }
@@ -141,7 +141,7 @@ export default async function ReviewPage({
   const pairs = new Set(assignments.map((a) => `${a.schoolClassId}:${a.subjectId}`))
   const subjectIds = [...new Set(assignments.map((a) => a.subjectId))]
 
-  const [{ data: flagged }, { data: recent }, { data: storeRows }] = await Promise.all([
+  const [{ data: flagged }, { data: recent }, { data: storeRows }, { data: questionFlags }] = await Promise.all([
     admin
       .from('messages')
       .select(
@@ -165,7 +165,14 @@ export default async function ReviewPage({
       .select('question_key, question_text, summary, status, subject_id, updated_at')
       .in('subject_id', subjectIds)
       .order('updated_at', { ascending: false })
-      .limit(30)
+      .limit(30),
+    admin
+      .from('question_flags')
+      .select('id, question_text, note, status, created_at, review_note, source_type, subject_id, profiles(full_name, roll_number)')
+      .in('school_id', [...new Set(assignments.map((a) => a.schoolId))])
+      .eq('status', 'open')
+      .order('created_at', { ascending: false })
+      .limit(50)
   ])
 
   const myFlagged = (flagged ?? []).filter((m) => {
@@ -304,6 +311,40 @@ export default async function ReviewPage({
           after you approve them.
         </p>
       </div>
+
+      {/* ---- Student-flagged QUESTIONS (practice/paper quality triage) ---- */}
+      <Card className="mb-6">
+        <CardTitle right={<Badge tone={questionFlags?.length ? 'amber' : 'slate'}>{questionFlags?.length ?? 0} open</Badge>}>
+          Question flags (practice &amp; papers)
+        </CardTitle>
+        {(questionFlags ?? []).length === 0 ? (
+          <p className="text-sm text-slate-500">No questions are flagged right now. Students flag practice questions, PYQs and paper questions that look wrong or unclear.</p>
+        ) : (
+          <div className="space-y-3">
+            {(questionFlags ?? []).map((f) => {
+              const student = f.profiles as unknown as { full_name: string; roll_number: string | null } | null
+              return (
+                <div key={f.id} className="rounded-xl border border-amber-200 bg-amber-50/40 p-3">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                    <span className="font-bold text-stone-800">{student?.full_name ?? 'Student'}</span>
+                    {student?.roll_number ? <span>({student.roll_number})</span> : null}
+                    <Badge tone="slate">{f.source_type === 'pyq' ? 'Board question' : f.source_type === 'teacher_question' ? 'Teacher question' : f.source_type === 'paper_question' ? 'Paper question' : 'Quiz question'}</Badge>
+                    <span>· flagged {formatDateTime(f.created_at)}</span>
+                  </div>
+                  <p className="mt-1.5 whitespace-pre-line text-sm text-stone-800">{f.question_text}</p>
+                  {f.note ? <p className="mt-1 text-xs text-slate-600">Student note: {f.note}</p> : null}
+                  <div className="mt-2">
+                    <ActionForm action={resolveQuestionFlag} submitLabel="Mark handled" variant="secondary" quiet compact>
+                      <input type="hidden" name="flag_id" value={f.id} />
+                      <input name="review_note" maxLength={300} className="input mt-1 text-sm" placeholder="What you fixed / decided (kept in the record)" />
+                    </ActionForm>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </Card>
 
       {/* ---- Student-flagged answers ---- */}
       <Card>

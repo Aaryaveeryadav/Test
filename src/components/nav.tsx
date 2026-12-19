@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { NAV_GROUPS, ROLE_ROOT } from '@/lib/nav-config'
 import { BrandLockup } from '@/components/brand'
 import { LangToggle } from '@/components/lang-toggle'
+import { A11yToggle } from '@/components/a11y-toggle'
 import { navLabel, t, type DictKey, type Lang } from '@/lib/i18n'
 import type { Role } from '@/lib/types'
 
@@ -27,7 +28,9 @@ export function AppNav({
   isDemoSchool = false,
   signOut,
   subjectCount,
-  lang = 'en'
+  lang = 'en',
+  largeText = false,
+  dyslexia = false
 }: {
   role: Role
   fullName: string
@@ -37,6 +40,8 @@ export function AppNav({
   signOut: () => Promise<void>
   subjectCount?: number | null
   lang?: Lang
+  largeText?: boolean
+  dyslexia?: boolean
 }) {
   const pathname = usePathname()
   const groups = NAV_GROUPS[role] ?? []
@@ -123,6 +128,9 @@ export function AppNav({
       <p className="mt-1 truncate text-xs text-stone-500">{fullName}</p>
       <p className="text-xs text-stone-400">{roleLabel}</p>
       <LangToggle lang={lang} className="mt-2" />
+      <div className="mt-2">
+        <A11yToggle largeText={Boolean(largeText)} dyslexia={Boolean(dyslexia)} />
+      </div>
       <form action={signOut}>
         <button
           type="submit"
@@ -167,6 +175,7 @@ export function AppNav({
           <BrandLockup compact />
           <span className="ml-auto" />
           <LangToggle lang={lang} />
+          <A11yToggle largeText={Boolean(largeText)} dyslexia={Boolean(dyslexia)} />
         </div>
       </div>
 

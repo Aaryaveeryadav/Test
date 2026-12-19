@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { requireRole } from '@/lib/auth'
 import { getStudentContext, getTopicOverrideMap } from '@/lib/data'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { gradeShortAnswer } from '@/lib/learning'
 import { bool, num, optStr, str } from '@/lib/form'
 import type { ActionState } from '@/lib/types'
 
@@ -113,13 +114,26 @@ export async function saveAttempt(_prev: ActionState, formData: FormData): Promi
         console.error('mistake_notebook_practice_insert_failed', mistakeErr.message)
       }
     } else if (existingMistake.resolved) {
-      // Missed the same question again after marking it learned — reopen it.
+      // Missed the same question again after clearing it — reopen it.
       await admin
         .from('mistake_notebook')
         .update({ resolved: false, resolved_at: null, updated_at: new Date().toISOString() })
         .eq('id', existingMistake.id)
         .eq('student_id', profile.id)
     }
+  }
+
+  // A CORRECT recorded attempt on the same question clears an open mistake —
+  // this is the only self-paced path that clears a practice-source mistake
+  // (self-marking inside the notebook never clears anything).
+  if (correct && questionRef) {
+    const practiceRef = `${source}:${questionRef}`.slice(0, 200)
+    await admin
+      .from('mistake_notebook')
+      .update({ resolved: true, resolved_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+      .eq('student_id', profile.id)
+      .eq('practice_ref', practiceRef)
+      .eq('resolved', false)
   }
 
   revalidatePath('/student/progress')
@@ -259,25 +273,119 @@ export async function submitAssignment(_prev: ActionState, formData: FormData): 
   }
 }
 
-/** Student marks a mistake-notebook entry as learned (their own row only). */
-export async function resolveMistake(_prev: ActionState, formData: FormData): Promise<ActionState> {
+/**
+ * Re-answer a notebook mistake. A mistake clears ONLY when the answer is
+ * actually correct:
+ *  - MCQ mistakes (pop quizzes, chapter tests, papers) are checked exactly;
+ *  - short-answer mistakes are checked against the stored key with the same
+ *    deterministic grader used in level checks;
+ *  - practice-source mistakes with no machine-checkable key cannot be cleared
+ *    here on purpose — re-solve the question on the Practice page and record a
+ *    correct attempt; that is what clears it.
+ * Revealing the expected answer or self-marking never clears a mistake.
+ */
+export async function retestMistake(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const profile = await requireRole('student')
   const id = str(formData, 'mistake_id')
+  const answer = str(formData, 'answer')
+  if (!id) return { error: 'Missing entry.' }
+  if (!answer) return { error: 'Choose or type an answer first.' }
+
   const admin = createAdminClient()
   const { data: row } = await admin
     .from('mistake_notebook')
-    .select('id')
+    .select('id, prompt, subject_id, chapter_id, topic_id, question_id, practice_ref, given, resolved')
     .eq('id', id)
     .eq('student_id', profile.id)
     .maybeSingle()
   if (!row) return { error: 'Entry not found.' }
+  if (row.resolved) return { error: 'This mistake is already conquered.' }
+
+  let correct = false
+  let expectedText = ''
+
+  if (row.question_id) {
+    // Quiz-sourced mistake (pop quiz / level check / paper): server-checked.
+    const { data: q } = await admin
+      .from('quiz_questions')
+      .select('prompt, options, correct_index, model_answer, explanation')
+      .eq('id', row.question_id)
+      .maybeSingle()
+    if (q && Array.isArray(q.options) && q.correct_index != null) {
+      const selected = Number(answer)
+      if (!Number.isInteger(selected) || selected < 0 || selected >= q.options.length) {
+        return { error: 'Pick one of the listed options.' }
+      }
+      correct = selected === q.correct_index
+      expectedText = String(q.options[q.correct_index] ?? '')
+    } else if (q?.model_answer) {
+      correct = gradeShortAnswer(q.model_answer, answer)
+      expectedText = q.model_answer
+    } else {
+      return { error: 'This question has no checkable key — re-solve it from your topic page instead.' }
+    }
+  } else if (row.practice_ref?.startsWith('paper:')) {
+    // Paper question: check against the paper snapshot (ownership re-verified
+    // through the paper row).
+    const paperQuestionId = row.practice_ref.slice('paper:'.length)
+    const { data: pq } = await admin
+      .from('practice_paper_questions')
+      .select('prompt, options, correct_index, model_answer, auto_gradable, practice_papers(student_id)')
+      .eq('id', paperQuestionId)
+      .maybeSingle()
+    const owner = (pq?.practice_papers as unknown as { student_id: string } | null)?.student_id
+    if (!pq || owner !== profile.id) return { error: 'Question not found.' }
+    if (Array.isArray(pq.options) && pq.correct_index != null) {
+      const selected = Number(answer)
+      if (!Number.isInteger(selected) || selected < 0 || selected >= pq.options.length) {
+        return { error: 'Pick one of the listed options.' }
+      }
+      correct = selected === pq.correct_index
+      expectedText = String(pq.options[pq.correct_index] ?? '')
+    } else if (pq?.auto_gradable && pq.model_answer) {
+      correct = gradeShortAnswer(pq.model_answer, answer)
+      expectedText = pq.model_answer
+    } else {
+      return { error: 'This paper question was withheld from automatic grading — check it with your teacher or the tutor.' }
+    }
+  } else {
+    return {
+      error:
+        'This one is checked by re-solving it: open it on the Practice page, solve it again and record “I solved it” — a correct recorded attempt is what clears the mistake.'
+    }
+  }
+
+  if (!correct) {
+    await admin
+      .from('mistake_notebook')
+      .update({ given: answer.slice(0, 500), updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .eq('student_id', profile.id)
+    revalidatePath('/student/mistakes')
+    return { error: 'Not yet correct — read the expected answer below and try once more. The mistake stays open until you get it right.' }
+  }
+
   const { error } = await admin
     .from('mistake_notebook')
-    .update({ resolved: true, resolved_at: new Date().toISOString() })
+    .update({ resolved: true, resolved_at: new Date().toISOString(), given: answer.slice(0, 500), updated_at: new Date().toISOString() })
     .eq('id', id)
     .eq('student_id', profile.id)
   if (error) return { error: 'Could not update the entry.' }
+
+  // The clearing event is a real recorded attempt — progress stays canonical.
+  if (row.subject_id) {
+    await admin.from('practice_attempts').insert({
+      student_id: profile.id,
+      subject_id: row.subject_id,
+      chapter_id: row.chapter_id,
+      topic_id: row.topic_id,
+      source: 'self',
+      question_ref: row.practice_ref ?? `mistake:${row.id}`,
+      correct: true
+    })
+  }
   revalidatePath('/student/mistakes')
+  revalidatePath('/student/progress')
   revalidatePath('/student')
-  return { success: 'Marked as learned — nice work. It stays in your notebook under "conquered".' }
+  return { success: 'Correct — this mistake is conquered. It stays in your notebook under "conquered".' }
 }

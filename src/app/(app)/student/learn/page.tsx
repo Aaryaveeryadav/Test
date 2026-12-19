@@ -109,31 +109,135 @@ export default async function LearnPage({
       // Chapter test unlocks only when every topic is mastered.
       const { data: topics } = await admin
         .from('topics')
-        .select('id, title, status')
+        .select('id, title, description, status')
         .eq('chapter_id', chapter.id)
         .eq('status', 'active')
       const overrides = await getTopicOverrideMap(ctx.schoolClassId, subject.id)
       const active = (topics ?? []).filter((t) => overrides.get(t.id) !== 'excluded')
       const { data: progressRows } = await admin
         .from('topic_progress')
-        .select('topic_id, status')
+        .select('topic_id, level, status')
         .eq('student_id', profile.id)
         .in('topic_id', active.length > 0 ? active.map((t) => t.id) : ['00000000-0000-0000-0000-000000000000'])
       const mastered = new Set((progressRows ?? []).filter((p) => p.status === 'mastered').map((p) => p.topic_id))
       const ready = active.length > 0 && active.every((t) => mastered.has(t.id))
       const remainingTopics = active.filter((t) => !mastered.has(t.id)).map((t) => ({ id: t.id, title: t.title }))
       const estMinutes = Math.max(10, Math.min(30, active.length * 3))
+
+      // ---- Chapter overview (existing approved data only) --------------------
+      // Historical PYQ frequency comes from UPLOADED papers and is labelled
+      // historical — never a prediction. No board weightage is shown because
+      // Sahayak has no configured board paper-pattern data; nothing is invented.
+      const [{ count: pyqCount }, { data: citations }, { count: practiceCount }] = await Promise.all([
+        admin
+          .from('pyqs')
+          .select('id', { count: 'exact', head: true })
+          .eq('subject_id', subject.id)
+          .eq('chapter_id', chapter.id)
+          .eq('status', 'active'),
+        admin
+          .from('chunks')
+          .select('source_title, page_number')
+          .eq('chapter_id', chapter.id)
+          .eq('status', 'approved')
+          .eq('source_type', 'textbook')
+          .or(`school_id.is.null,school_id.eq.${ctx.schoolId}`)
+          .order('page_number')
+          .limit(20),
+        admin
+          .from('school_notes')
+          .select('id', { count: 'exact', head: true })
+          .eq('school_id', ctx.schoolId)
+          .eq('subject_id', subject.id)
+          .eq('chapter_id', chapter.id)
+          .eq('kind', 'practice_question')
+          .eq('status', 'published')
+      ])
+      const seenCitations = new Set<string>()
+      const citationList = (citations ?? [])
+        .map((c) => `${c.source_title}${c.page_number != null ? ` · page ${c.page_number}` : ''}`)
+        .filter((label) => {
+          if (seenCitations.has(label)) return false
+          seenCitations.add(label)
+          return true
+        })
+        .slice(0, 4)
+      const LADDER_PCT: Record<string, number> = { easy: 25, medium: 50, hard: 75, mastered: 100 }
+      const progressByTopic = new Map(((progressRows ?? []) as { topic_id: string; level: string; status: string }[]).map((p) => [p.topic_id, p]))
       return (
         <>
           <PageHeader
-            title="Chapter test"
-            subtitle={`${ctx.boardName} · Class ${ctx.grade} · ${subject.name} · ≈ ${estMinutes} min · mixes questions across every topic in the chapter`}
+            title={`Ch ${chapter.number}. ${chapter.title}`}
+            subtitle={`${ctx.boardName} · Class ${ctx.grade} · ${subject.name} · chapter overview, topics and the chapter test`}
           />
           <div className="mb-4">
             <Link href={`/student/subject/${subject.id}`} className="text-sm font-semibold text-rose-600 hover:underline">
               ← Back to {subject.name}
             </Link>
           </div>
+
+          {/* ---- Chapter overview: goals (topics), mastery, practice, citations ---- */}
+          <Card className="mb-4">
+            <CardTitle
+              right={
+                <Badge tone={mastered.size === active.length && active.length > 0 ? 'green' : 'slate'}>
+                  {mastered.size}/{active.length} topics mastered
+                </Badge>
+              }
+            >
+              Chapter overview
+            </CardTitle>
+            {active.length === 0 ? (
+              <p className="text-sm text-stone-500">No topics configured for this chapter yet — the overview fills in as your curriculum is set up.</p>
+            ) : (
+              <ul className="space-y-2">
+                {active.map((t) => {
+                  const p = progressByTopic.get(t.id)
+                  const pct = p ? LADDER_PCT[p.level] ?? null : null
+                  return (
+                    <li key={t.id} className="rounded-xl border border-stone-100 px-3 py-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Link href={`/student/learn?topic=${t.id}`} className="text-sm font-semibold text-stone-800 hover:text-rose-600">
+                          {t.title}
+                        </Link>
+                        {p?.status === 'mastered' ? (
+                          <Badge tone="green">Mastered</Badge>
+                        ) : p?.status === 'needs_review' ? (
+                          <Badge tone="amber">Needs review</Badge>
+                        ) : (
+                          <Badge tone={pct ? 'indigo' : 'slate'}>{pct != null ? `Ladder ${pct}%` : 'Not started'}</Badge>
+                        )}
+                      </div>
+                      {t.description ? <p className="mt-1 text-xs leading-relaxed text-stone-500">{t.description}</p> : null}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-stone-500">
+              <span>
+                {pyqCount && pyqCount > 0
+                  ? `${pyqCount} question${pyqCount === 1 ? '' : 's'} in the uploaded previous-year papers (historical evidence — not a prediction)`
+                  : 'No uploaded previous-year questions for this chapter yet'}
+              </span>
+              {practiceCount && practiceCount > 0 ? (
+                <Link href={`/student/practice?subject=${subject.id}&chapter=${chapter.id}`} className="font-semibold text-rose-600 hover:underline">
+                  {practiceCount} teacher practice question{practiceCount === 1 ? '' : 's'} →
+                </Link>
+              ) : null}
+              <Link href={`/student/tutor?subject=${subject.id}&chapter=${chapter.id}`} className="font-semibold text-rose-600 hover:underline">
+                Ask the tutor about this chapter →
+              </Link>
+            </div>
+            {citationList.length > 0 ? (
+              <p className="mt-2 rounded-lg bg-stone-50 px-3 py-2 text-xs text-stone-500">
+                <span className="font-semibold">Approved textbook citations:</span> {citationList.join(' · ')}
+              </p>
+            ) : null}
+            <p className="mt-2 text-xs text-stone-400">
+              Board weightage appears here only when configured for your board — none is configured, so none is shown.
+            </p>
+          </Card>
           {!ready ? (
             <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
               <p className="font-semibold">

@@ -52,6 +52,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     isDemoSchool = isDemoSchoolRow(school?.code ?? null, school?.name ?? null)
   }
 
+  const cookieStore = await cookies()
+  const a11yLarge = cookieStore.get('sahayak-a11y-large')?.value === '1'
+  const a11yDyslexia = cookieStore.get('sahayak-a11y-dyslexia')?.value === '1'
+
   return (
     <div className="min-h-dvh">
       <AppNav
@@ -63,6 +67,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         signOut={signOutAction}
         subjectCount={studentCtx?.subjects.length ?? null}
         lang={lang}
+        largeText={a11yLarge}
+        dyslexia={a11yDyslexia}
       />
       <main id="main" className="lg:pl-60">
         <Suspense>
