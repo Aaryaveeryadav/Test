@@ -131,6 +131,9 @@ header in `src/lib/ai/ollama.ts` only suppresses ngrok's interstitial page;
 it is a convenience, not a lock. Required hardening for any tunnel:
 
 1. **Access control on the tunnel itself**: ngrok `--basic-auth` / IP
+   restrictions (the app's client half ships via the optional
+   `OLLAMA_BASIC_AUTH` env var in `src/lib/ai/ollama.ts` — set it to the same
+   `user:password` and redeploy before enabling `--basic-auth` on ngrok), or
    restrictions, or prefer a private mesh (Tailscale/WireGuard) so the model
    server is not public at all. Keep Ollama bound to `127.0.0.1` and let the
    tunnel terminate in front of it.
