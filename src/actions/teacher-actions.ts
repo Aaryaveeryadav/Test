@@ -703,3 +703,38 @@ export async function reviewAiAnswer(_prev: ActionState, formData: FormData): Pr
           : 'Marked as wrong. Students will not see this answer as approved.'
   }
 }
+
+/**
+ * Resolve a student question flag (practice question / PYQ / paper question).
+ * The flag's school must match the teacher's school (master admins can resolve
+ * any) — never lets a teacher touch another school's triage queue.
+ */
+export async function resolveQuestionFlag(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const profile = await requireRole('teacher', 'school_admin', 'master_admin')
+  const flagId = str(formData, 'flag_id')
+  const reviewNote = optStr(formData, 'review_note') ?? ''
+  if (!flagId) return { error: 'Missing flag.' }
+
+  const admin = createAdminClient()
+  const { data: flag } = await admin
+    .from('question_flags')
+    .select('id, school_id, status')
+    .eq('id', flagId)
+    .maybeSingle()
+  if (!flag) return { error: 'Flag not found.' }
+  if (profile.role !== 'master_admin' && flag.school_id && flag.school_id !== profile.school_id) {
+    return { error: 'This flag belongs to another school.' }
+  }
+  const { error } = await admin
+    .from('question_flags')
+    .update({
+      status: 'resolved',
+      review_note: reviewNote || null,
+      resolved_by: profile.id,
+      resolved_at: new Date().toISOString()
+    })
+    .eq('id', flagId)
+  if (error) return { error: 'Could not update the flag.' }
+  revalidatePath('/teacher/review')
+  return { success: 'Flag resolved — thanks for keeping the question bank accurate.' }
+}

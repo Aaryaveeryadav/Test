@@ -26,9 +26,19 @@ export const viewport: Viewport = {
   themeColor: '#E11D48'
 }
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+import { cookies } from 'next/headers'
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Reading-support preferences (large text / dyslexia-friendly reading) live in
+  // cookies so the server renders the right classes — no layout redesign, both
+  // languages and mobile layouts preserved.
+  const a11yLarge = (await cookies()).get('sahayak-a11y-large')?.value === '1'
+  const a11yDyslexia = (await cookies()).get('sahayak-a11y-dyslexia')?.value === '1'
   return (
-    <html lang="en">
+    <html
+      lang="en"
+      className={`${a11yLarge ? 'a11y-large-text' : ''} ${a11yDyslexia ? 'a11y-dyslexia' : ''}`.trim() || undefined}
+    >
       <body className="font-sans">
         <a
           href="#main"

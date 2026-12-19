@@ -5,6 +5,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { ActionForm } from '@/components/action-form'
 import { Badge, Card, CardTitle, EmptyState, PageHeader } from '@/components/ui'
 import { saveAttempt } from '@/actions/student-actions'
+import { flagQuestion, toggleSavedQuestion } from '@/actions/paper-actions'
+import { AnswerKeyBadge, QuestionSourceBadge } from '@/components/question-quality'
 import { stripDemoSuffix } from '@/lib/utils'
 
 export const metadata = { title: 'Practice' }
@@ -111,17 +113,18 @@ export default async function PracticePage({
                 <li key={n.id} className="rounded-xl border border-stone-200 bg-white p-3.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-slate-800">{n.title}</span>
+                    <QuestionSourceBadge sourceType="teacher_question" />
                     {topic ? <Badge tone="indigo">{topic}</Badge> : null}
                   </div>
                   <p className="mt-1.5 whitespace-pre-line text-[15px] leading-relaxed text-slate-700">{n.body}</p>
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
                     <Link
                       href={`/student/tutor?subject=${subjectId}${n.chapter_id ? `&chapter=${n.chapter_id}` : ''}&q=${encodeURIComponent(n.body.slice(0, 400))}`}
                       className="text-sm font-semibold text-rose-600 hover:underline"
                     >
                       Solve every way →
                     </Link>
-                    <ActionForm action={saveAttempt} submitLabel="I solved it ✅" className="inline">
+                    <ActionForm action={saveAttempt} submitLabel="I solved it ✅" className="inline" variant="secondary" quiet compact>
                       <input type="hidden" name="subject_id" value={subjectId} />
                       <input type="hidden" name="chapter_id" value={n.chapter_id ?? ''} />
                       <input type="hidden" name="topic_id" value={n.topic_id ?? ''} />
@@ -130,7 +133,7 @@ export default async function PracticePage({
                       <input type="hidden" name="question_text" value={n.title} />
                       <input type="hidden" name="correct" value="true" />
                     </ActionForm>
-                    <ActionForm action={saveAttempt} submitLabel="Couldn't solve — needs practice" className="inline">
+                    <ActionForm action={saveAttempt} submitLabel="Couldn't solve — needs practice" className="inline" variant="secondary" quiet compact>
                       <input type="hidden" name="subject_id" value={subjectId} />
                       <input type="hidden" name="chapter_id" value={n.chapter_id ?? ''} />
                       <input type="hidden" name="topic_id" value={n.topic_id ?? ''} />
@@ -138,6 +141,20 @@ export default async function PracticePage({
                       <input type="hidden" name="question_ref" value={n.id} />
                       <input type="hidden" name="question_text" value={n.title} />
                       <input type="hidden" name="correct" value="false" />
+                    </ActionForm>
+                    <ActionForm action={toggleSavedQuestion} submitLabel="Save" className="inline" variant="secondary" quiet compact>
+                      <input type="hidden" name="source_type" value="teacher_question" />
+                      <input type="hidden" name="source_id" value={n.id} />
+                      <input type="hidden" name="subject_id" value={subjectId} />
+                      <input type="hidden" name="chapter_id" value={n.chapter_id ?? ''} />
+                      <input type="hidden" name="topic_id" value={n.topic_id ?? ''} />
+                      <input type="hidden" name="question_text" value={`${n.title} — ${n.body.slice(0, 300)}`} />
+                    </ActionForm>
+                    <ActionForm action={flagQuestion} submitLabel="Flag for review" className="inline" variant="secondary" quiet compact>
+                      <input type="hidden" name="source_type" value="teacher_question" />
+                      <input type="hidden" name="source_id" value={n.id} />
+                      <input type="hidden" name="subject_id" value={subjectId} />
+                      <input type="hidden" name="question_text" value={`${n.title} — ${n.body.slice(0, 300)}`} />
                     </ActionForm>
                   </div>
                 </li>
@@ -156,14 +173,14 @@ export default async function PracticePage({
               return (
                 <li key={q.id} className="rounded-xl border border-stone-200 bg-white p-3.5">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                    <Badge tone="amber">{q.year}</Badge>
+                    <QuestionSourceBadge sourceType="pyq" provenance={`${q.year}${q.exam ? ` ${q.exam}` : ''}${q.question_no ? ` · Q${q.question_no}` : ''}`} />
                     {ch ? (
                       <span>
                         Ch {ch.number}. {ch.title}
                       </span>
                     ) : null}
-                    {q.question_no ? <span>Q{q.question_no}</span> : null}
                     {q.marks ? <span>{q.marks} marks</span> : null}
+                    <AnswerKeyBadge status={q.answer_text ? 'source_paper' : 'none'} autoGradable={Boolean(q.answer_text)} />
                   </div>
                   <p className="mt-2 text-[15px] font-medium leading-relaxed text-slate-800">{stripDemoSuffix(q.question_text)}</p>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -174,7 +191,7 @@ export default async function PracticePage({
                       Solve every way →
                     </Link>
                     <span className="text-xs text-slate-300" aria-hidden="true">|</span>
-                    <ActionForm action={saveAttempt} submitLabel="I solved it ✅" className="inline">
+                    <ActionForm action={saveAttempt} submitLabel="I solved it ✅" className="inline" variant="secondary" quiet compact>
                       <input type="hidden" name="subject_id" value={subjectId} />
                       <input type="hidden" name="chapter_id" value={q.chapter_id ?? ''} />
                       <input type="hidden" name="source" value="pyq" />
@@ -183,7 +200,7 @@ export default async function PracticePage({
                       <input type="hidden" name="expected_text" value={q.answer_text ?? ''} />
                       <input type="hidden" name="correct" value="true" />
                     </ActionForm>
-                    <ActionForm action={saveAttempt} submitLabel="Couldn't solve — needs practice" className="inline">
+                    <ActionForm action={saveAttempt} submitLabel="Couldn't solve — needs practice" className="inline" variant="secondary" quiet compact>
                       <input type="hidden" name="subject_id" value={subjectId} />
                       <input type="hidden" name="chapter_id" value={q.chapter_id ?? ''} />
                       <input type="hidden" name="source" value="pyq" />
@@ -191,6 +208,20 @@ export default async function PracticePage({
                       <input type="hidden" name="question_text" value={q.question_text} />
                       <input type="hidden" name="expected_text" value={q.answer_text ?? ''} />
                       <input type="hidden" name="correct" value="false" />
+                    </ActionForm>
+                    <ActionForm action={toggleSavedQuestion} submitLabel="Save" className="inline" variant="secondary" quiet compact>
+                      <input type="hidden" name="source_type" value="pyq" />
+                      <input type="hidden" name="source_id" value={q.id} />
+                      <input type="hidden" name="subject_id" value={subjectId} />
+                      <input type="hidden" name="chapter_id" value={q.chapter_id ?? ''} />
+                      <input type="hidden" name="question_text" value={stripDemoSuffix(q.question_text).slice(0, 400)} />
+                      <input type="hidden" name="answer_text" value={q.answer_text ?? ''} />
+                    </ActionForm>
+                    <ActionForm action={flagQuestion} submitLabel="Flag for review" className="inline" variant="secondary" quiet compact>
+                      <input type="hidden" name="source_type" value="pyq" />
+                      <input type="hidden" name="source_id" value={q.id} />
+                      <input type="hidden" name="subject_id" value={subjectId} />
+                      <input type="hidden" name="question_text" value={stripDemoSuffix(q.question_text).slice(0, 400)} />
                     </ActionForm>
                   </div>
                 </li>
