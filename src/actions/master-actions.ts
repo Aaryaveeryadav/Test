@@ -8,7 +8,7 @@ import { num, optStr, str } from '@/lib/form'
 import { syncPyqChunk, removePyqChunk, indexDocumentPages } from '@/lib/rag-sync'
 import { chapterMetaFromFilename, detectChapterMeta, extractPdfPages, topicTitlesFromPages } from '@/lib/pdf'
 import { extractDocumentIntelligence } from '@/lib/ai/doc-intel'
-import type { ActionState } from '@/lib/types'
+import type { ActionState, BeginChapterUploadResult } from '@/lib/types'
 
 // ---------------------------------------------------------------------------
 // Schools (master administrator only)
@@ -588,29 +588,117 @@ async function resolveOrCreateChapter(
   throw new Error(error?.message ?? 'Could not create the chapter row.')
 }
 
-export async function uploadChapterPdf(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const profile = await requireRole('master_admin')
+/**
+ * Step 1 of the chapter-PDF upload: validate the subject/chapter choice and
+ * hand the browser a ONE-TIME Supabase Storage signed upload URL, so the PDF
+ * travels directly from the browser to storage. Vercel caps serverless
+ * request bodies at ~4.5 MB, which crashed the old single-action upload for
+ * larger PDFs — this path has no such limit (the advertised 25 MB is enforced
+ * in step 2 after the bytes have landed in storage).
+ */
+export async function beginChapterPdfUpload(formData: FormData): Promise<BeginChapterUploadResult> {
+  await requireRole('master_admin')
   const subjectId = str(formData, 'subject_id')
-  const chapterChoice = str(formData, 'chapter_id') // '' | 'new' | chapter uuid
-  const file = formData.get('file')
+  const chapterChoice = str(formData, 'chapter_id')
 
-  if (!subjectId) return fail('Please choose the subject.')
-  if (!(file instanceof File) || file.size === 0) return fail('Please choose a PDF file.')
-  const maxBytes = (Number(process.env.MAX_UPLOAD_MB || 25)) * 1024 * 1024
-  if (file.size > maxBytes) return fail(`File is too large (max ${Math.round(maxBytes / 1024 / 1024)} MB).`)
-  if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
-    return fail('Only PDF files are supported.')
+  if (!subjectId) return { ok: false, error: 'Please choose the subject.' }
+  const admin = createAdminClient()
+  const { data: subject } = await admin
+    .from('subjects')
+    .select('id, status')
+    .eq('id', subjectId)
+    .maybeSingle()
+  if (!subject) return { ok: false, error: 'Subject not found.' }
+  if (chapterChoice && chapterChoice !== 'new') {
+    const { data: chapter } = await admin
+      .from('chapters')
+      .select('id, subject_id')
+      .eq('id', chapterChoice)
+      .maybeSingle()
+    if (!chapter) return { ok: false, error: 'Chapter not found.' }
+    if (chapter.subject_id !== subjectId) {
+      return {
+        ok: false,
+        error: 'That chapter belongs to a different subject — pick a matching subject or use auto-create.'
+      }
+    }
   }
 
+  const path = `chapter/${crypto.randomUUID()}.pdf`
+  const { data: signed, error } = await admin.storage.from('documents').createSignedUploadUrl(path)
+  if (error || !signed) {
+    return { ok: false, error: `Could not start the upload: ${error?.message ?? 'no signed URL returned'}` }
+  }
+  return {
+    ok: true,
+    path,
+    token: signed.token,
+    baseUrl: (process.env.NEXT_PUBLIC_SUPABASE_URL ?? '').replace(/\/$/, '')
+  }
+}
+
+/**
+ * Step 2: the browser has already PUT the file into storage. Download it
+ * server-side (no request-body limit applies to downloads) and run the
+ * chapter ingest pipeline.
+ */
+export async function completeChapterPdfUpload(input: {
+  path: string
+  filename: string
+  subjectId: string
+  chapterChoice: string
+}): Promise<ActionState> {
+  const profile = await requireRole('master_admin')
+  const subjectId = String(input?.subjectId ?? '')
+  const chapterChoice = String(input?.chapterChoice ?? '')
+  const filename = String(input?.filename ?? 'chapter.pdf')
+  const path = String(input?.path ?? '')
+  if (!subjectId) return fail('Please choose the subject.')
+  // Only paths issued by beginChapterPdfUpload are accepted.
+  if (!/^chapter\/[0-9a-f-]{36}\.pdf$/i.test(path)) return fail('Invalid upload reference.')
+  if (!filename.toLowerCase().endsWith('.pdf')) return fail('Only PDF files are supported.')
+
   const admin = createAdminClient()
+  const { data: blob, error: dlErr } = await admin.storage.from('documents').download(path)
+  if (dlErr || !blob) {
+    return fail(`Could not read the uploaded file: ${dlErr?.message ?? 'not found'}. Please try again.`)
+  }
+  const buffer = Buffer.from(await blob.arrayBuffer())
+  const maxBytes = Number(process.env.MAX_UPLOAD_MB || 25) * 1024 * 1024
+  if (buffer.length === 0) {
+    await admin.storage.from('documents').remove([path])
+    return fail('The uploaded file arrived empty — please try again.')
+  }
+  if (buffer.length > maxBytes) {
+    await admin.storage.from('documents').remove([path])
+    return fail(`File is too large (max ${Math.round(maxBytes / 1024 / 1024)} MB).`)
+  }
+  return ingestChapterPdfBuffer(admin, profile.id, { subjectId, chapterChoice, filename, buffer, path })
+}
+
+/**
+ * Shared pipeline: bytes are already in storage at opts.path. Validates,
+ * parses, creates/matches the chapter, records the document + pages, drafts
+ * topics and returns the user-facing result.
+ */
+async function ingestChapterPdfBuffer(
+  admin: ReturnType<typeof createAdminClient>,
+  profileId: string,
+  opts: { subjectId: string; chapterChoice: string; filename: string; buffer: Buffer; path: string }
+): Promise<ActionState> {
+  const { subjectId, chapterChoice, filename, buffer, path } = opts
+
   const { data: subject } = await admin
     .from('subjects')
     .select('id, name, status')
     .eq('id', subjectId)
     .maybeSingle()
-  if (!subject) return fail('Subject not found.')
+  if (!subject) {
+    await admin.storage.from('documents').remove([path])
+    return fail('Subject not found.')
+  }
 
-  // Existing chapter is optional now. Empty or "new" = create it from the PDF.
+  // Existing chapter is optional. Empty or "new" = create it from the PDF.
   let chapter: ChapterRow | null = null
   if (chapterChoice && chapterChoice !== 'new') {
     const { data } = await admin
@@ -618,25 +706,27 @@ export async function uploadChapterPdf(_prev: ActionState, formData: FormData): 
       .select('id, number, title, subject_id')
       .eq('id', chapterChoice)
       .maybeSingle()
-    if (!data) return fail('Chapter not found.')
+    if (!data) {
+      await admin.storage.from('documents').remove([path])
+      return fail('Chapter not found.')
+    }
     if (data.subject_id !== subjectId) {
+      await admin.storage.from('documents').remove([path])
       return fail('That chapter belongs to a different subject — pick a matching subject or use auto-create.')
     }
     chapter = data as ChapterRow
   }
 
-  const buffer = Buffer.from(await file.arrayBuffer())
-  if (!pdfMagicOk(buffer)) return fail('This file does not look like a valid PDF.')
+  if (!pdfMagicOk(buffer)) {
+    await admin.storage.from('documents').remove([path])
+    return fail('This file does not look like a valid PDF.')
+  }
   if (!(await documentQuotaOk(admin))) {
+    await admin.storage.from('documents').remove([path])
     return fail('Document storage quota reached — archive or delete old documents first.')
   }
-  const path = `chapter/${crypto.randomUUID()}.pdf`
-  const { error: upErr } = await admin.storage
-    .from('documents')
-    .upload(path, buffer, { contentType: 'application/pdf', upsert: false })
-  if (upErr) return fail(`Upload failed: ${upErr.message}`)
 
-  const fromFilename = chapterMetaFromFilename(file.name)
+  const fromFilename = chapterMetaFromFilename(filename)
 
   let result: { pages: string[]; numpages: number }
   try {
@@ -654,7 +744,7 @@ export async function uploadChapterPdf(_prev: ActionState, formData: FormData): 
       kind: 'textbook',
       title: `${chapter.number}. ${chapter.title} — chapter PDF`,
       storage_path: path,
-      uploaded_by: profile.id,
+      uploaded_by: profileId,
       status: 'uploaded'
     })
     return fail('Stored the PDF, but text extraction failed (encrypted or scanned PDF?). You can review it under Books & documents.')
@@ -670,7 +760,7 @@ export async function uploadChapterPdf(_prev: ActionState, formData: FormData): 
   // Auto-create (or match) the chapter from the PDF text / filename.
   let chapterNote = ''
   if (!chapter) {
-    const meta = detectChapterMeta(result.pages, file.name)
+    const meta = detectChapterMeta(result.pages, filename)
     const { data: siblings } = await admin
       .from('chapters')
       .select('id, number, title, subject_id')
@@ -697,7 +787,7 @@ export async function uploadChapterPdf(_prev: ActionState, formData: FormData): 
       title: `${chapter.number}. ${chapter.title} — chapter PDF`,
       storage_path: path,
       page_count: pageCount,
-      uploaded_by: profile.id,
+      uploaded_by: profileId,
       status: 'extracted'
     })
     .select('id')
@@ -742,7 +832,7 @@ export async function uploadChapterPdf(_prev: ActionState, formData: FormData): 
   }
 
   await audit({
-    actorId: profile.id,
+    actorId: profileId,
     action: 'curriculum.chapters.pdf_uploaded',
     entity: 'chapters',
     entityId: chapter.id,
