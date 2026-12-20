@@ -45,6 +45,17 @@
  * .env.local needs:
  *   NEXT_PUBLIC_SUPABASE_URL=https://<ref>.supabase.co
  *   SUPABASE_SERVICE_ROLE_KEY=<service key — never commit or paste it anywhere>
+ *   MAX_DOCUMENT_COUNT=1500   (optional — raise the quota for big libraries)
+ *   INGEST_BOARD=CBSE         (optional — subjects exist once PER BOARD; this
+ *                             picks which board to match against, default CBSE)
+ *
+ * Also content-aware (with --extract):
+ *   • subject = CBSE rows only (INGEST_BOARD), so "English" resolves instead of
+ *     hitting 9 same-named rows across boards;
+ *   • a language folder UNDER a subject folder is the MEDIUM, not the subject
+ *     ("Maths/English/ncert-…-chapter-1.pdf" is English-medium Maths);
+ *   • NCERT Hindi covers name the book (आरोह/स्पर्श/अंतरा…) → exact course;
+ *   • skip reasons are summarised by count at the end of the report.
  */
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, extname, basename } from 'node:path'
@@ -59,6 +70,10 @@ const KINDS = ['textbook', 'syllabus', 'teacher_notes', 'pyq', 'other']
 const FOLDER_KINDS = { pyq: 'pyq', notes: 'teacher_notes', syllabus: 'syllabus' }
 const MAX_BYTES = Number(process.env.MAX_UPLOAD_MB || 25) * 1024 * 1024
 const MAX_DOCS = Number(process.env.MAX_DOCUMENT_COUNT || 300)
+// The curriculum seeds every subject once PER BOARD (English exists 9× across
+// CBSE/ICSE/UP/Bihar/MP/Maharashtra/RBSE/GSEB/KSEAB). Bulk local libraries are
+// CBSE/NCERT — match against ONE board (override in .env.local: INGEST_BOARD=UP).
+const BOARD = (process.env.INGEST_BOARD || 'CBSE').trim()
 
 const parseOnly = process.argv.includes('--parse-only')
 const extract = process.argv.includes('--extract')
@@ -130,6 +145,20 @@ const SUBJECT_ALIASES = {
   'hindi-b': 'hindi (course-b)',
   'hindi course b': 'hindi (course-b)'
 }
+// Folders that can mark the MEDIUM of the book rather than the subject:
+// "Maths/English/ncert-…-chapter-1.pdf" is English-medium MATHEMATICS.
+const MEDIUM_WORDS = new Set([
+  'english', 'hindi', 'urdu', 'punjabi', 'sanskrit', 'bengali', 'gujarati',
+  'marathi', 'tamil', 'telugu', 'kannada', 'malayalam'
+])
+const CORE_SUBJECT_WORDS = new Set([
+  'mathematics', 'applied mathematics', 'science', 'social science', 'english',
+  'hindi', 'hindi core', 'hindi elective', 'hindi course a', 'hindi (course-b)',
+  'sanskrit', 'physics', 'chemistry', 'biology', 'accountancy',
+  'business studies', 'economics', 'geography', 'history', 'political science',
+  'psychology', 'sociology'
+])
+const SUBJECTY = (norm) => CORE_SUBJECT_WORDS.has(SUBJECT_ALIASES[norm] ?? norm)
 
 function parseFile(absPath) {
   const rel = relative(PDF_DIR, absPath).replace(/\\/g, '/')
@@ -229,6 +258,16 @@ function parseFile(absPath) {
     const norm = segs[i].toLowerCase().replace(/[-_]+/g, ' ').trim()
     if (GRADE_SEG.test(norm)) continue
     if (KIND_FOLDER_TOKENS.some(([t]) => norm.includes(t))) continue
+    // a language-named folder UNDER a subject folder is the medium, not the
+    // subject: "Maths/English/…" → the subject comes from the parent
+    if (i > 0 && MEDIUM_WORDS.has(norm)) {
+      const parentNorm = segs[i - 1]
+        .toLowerCase()
+        .replace(/[-_]+/g, ' ')
+        .replace(/^\d+[\s_-]*/, '')
+        .trim()
+      if (SUBJECTY(parentNorm)) continue
+    }
     hints.push(segs[i])
   }
   return { rel, grade, kind, chapterNumber, title, hints }
@@ -300,6 +339,29 @@ async function uniqueTitle(subjectId, kind, base) {
 // → chapter number AND chapter name. The name titles the chapter when one
 // has to be created and fills in placeholder-named chapters; chapter-wise
 // PYQs get attached to their chapter, full papers stay subject-wide.
+// NCERT textbook covers carry the book name, which pins the exact Hindi
+// course — Kshitij/Kritika = Course A, Sparsh/Sanchayan = Course B,
+// Aroh/Vitan = Core, Antra/Antral = Elective. Read from the extracted first
+// pages; the found hint is AUTHORITATIVE (never falls through to a vaguer
+// folder hint — क्षितिज must not land in Course B just because its folder
+// says "Hindi").
+const BOOK_HINTS = [
+  ['आरोह', 'hindi core', 'Aroh'],
+  ['वितान', 'hindi core', 'Vitan'],
+  ['अंतराल', 'hindi elective', 'Antral'],
+  ['अंतरा', 'hindi elective', 'Antra'],
+  ['स्पर्श', 'hindi (course-b)', 'Sparsh'],
+  ['संचयन', 'hindi (course-b)', 'Sanchayan'],
+  ['क्षितिज', 'hindi course a', 'Kshitij'],
+  ['कृतिका', 'hindi course a', 'Kritika']
+]
+function detectBookHint(pageTexts) {
+  const head = (pageTexts ?? []).slice(0, 2).join('\n')
+  if (!head) return null
+  for (const [needle, hint, label] of BOOK_HINTS) if (head.includes(needle)) return { hint, label }
+  return null
+}
+
 const CHAPTER_NAME_STOP = new Set([
   'test', 'tests', 'pyq', 'paper', 'papers', 'question paper', 'exam',
   'examination', 'worksheet', 'assignment', 'notes', 'practice', 'revision',
@@ -381,6 +443,11 @@ function resolveSubject(plan, subjects) {
     pool = pool.filter((s) => s.classes?.grade === plan.grade)
     if (pool.length === 0) return { subject: null, reason: `grade ${plan.grade} has no active subjects in the platform yet` }
   }
+  // The same subject exists once per board (English ×9 in grade 10) — restrict
+  // to the configured board so a common name resolves to exactly one row.
+  // If the board name does not exist, fall back to the whole pool.
+  const boardPool = pool.filter((s) => (s.classes?.boards?.name ?? '').toLowerCase() === BOARD.toLowerCase())
+  if (boardPool.length > 0) pool = boardPool
   const tried = []
   for (const raw of plan.hints) {
     let hint = raw.toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim()
@@ -397,9 +464,18 @@ function resolveSubject(plan, subjects) {
     }
     if (matches.length === 1) return { subject: matches[0], hintUsed: raw }
     if (matches.length > 1) {
+      const uniq = [...new Set(matches.map((m) => m.name))]
       return {
         subject: null,
-        reason: `“${raw}” is ambiguous in grade ${plan.grade ?? '?'} (${matches.map((m) => m.name).join(', ')}) — use a more specific folder name`
+        reason: `“${raw}” is ambiguous in grade ${plan.grade ?? '?'} (${uniq.join(', ')}) — use a more specific folder name`
+      }
+    }
+    // A book name read from the PDF's own cover is authoritative — never fall
+    // through to a vaguer folder hint (Kshitij must not land in Course B).
+    if (plan.bookHint && hint === plan.bookHint.hint) {
+      return {
+        subject: null,
+        reason: `the PDF itself says “${plan.bookHint.label}” → ${plan.bookHint.hint}, which is not in the grade ${plan.grade ?? '?'} curriculum — create that subject (or move the file)`
       }
     }
     // no match on this hint — try the next one up the tree
@@ -478,11 +554,6 @@ for (const plan of plans) {
     report.skipped.push(`${plan.rel} — identical content already ingested (${priorHashes[plan.sha] ?? hashOwner.get(plan.sha)})`)
     continue
   }
-  const { subject, reason, hintUsed } = resolveSubject(plan, subjects)
-  if (!subject) {
-    report.skipped.push(`${plan.rel} — ${reason}`)
-    continue
-  }
   if (used >= MAX_DOCS) {
     report.failed.push(`${plan.rel} — document quota (${MAX_DOCS}) reached; raise MAX_DOCUMENT_COUNT in .env.local and re-run`)
     continue
@@ -495,16 +566,6 @@ for (const plan of plans) {
   }
   if (buffer.length > MAX_BYTES) {
     report.failed.push(`${plan.rel} — larger than ${Math.round(MAX_BYTES / 1024 / 1024)} MB limit`)
-    continue
-  }
-
-  const path = `${randomUUID()}.pdf`
-  const { error: upErr } = await supabase.storage.from('documents').upload(path, buffer, {
-    contentType: 'application/pdf',
-    upsert: false
-  })
-  if (upErr) {
-    report.failed.push(`${plan.rel} — storage upload failed: ${upErr.message}`)
     continue
   }
 
@@ -560,6 +621,17 @@ for (const plan of plans) {
     }
   }
 
+  // ---- context: the PDF's own cover names the book → exact Hindi course etc.
+  const bookHint = pages ? detectBookHint(pages) : null
+  if (bookHint) plan.hints.unshift(bookHint.hint)
+  plan.bookHint = bookHint
+
+  const { subject, reason, hintUsed } = resolveSubject(plan, subjects)
+  if (!subject) {
+    report.skipped.push(`${plan.rel} — ${reason}`)
+    continue
+  }
+
   // ---- context: chapter from the CONTENT, falling back to the filename -----
   let chapterId = null
   let chapterTag = ''
@@ -607,6 +679,16 @@ for (const plan of plans) {
     if (priorText[textSha] && priorText[textSha] !== plan.rel) {
       notes.push(`possible duplicate of ${priorText[textSha]} (same first-page text) — review in master`)
     }
+  }
+
+  const path = `${randomUUID()}.pdf`
+  const { error: upErr } = await supabase.storage.from('documents').upload(path, buffer, {
+    contentType: 'application/pdf',
+    upsert: false
+  })
+  if (upErr) {
+    report.failed.push(`${plan.rel} — storage upload failed: ${upErr.message}`)
+    continue
   }
 
   const { data: doc, error: insErr } = await supabase
@@ -664,6 +746,18 @@ console.log(`\n=== Result: ${report.uploaded.length} registered · ${report.skip
 for (const line of report.uploaded) console.log(`  ✓ ${line}`)
 for (const line of report.skipped) console.log(`  ⊘ ${line}`)
 for (const line of report.failed) console.log(`  ✗ ${line}`)
+
+if (report.skipped.length > 8) {
+  const byReason = new Map()
+  for (const line of report.skipped) {
+    const reason = line.includes(' — ') ? line.slice(line.indexOf(' — ') + 3) : line
+    byReason.set(reason, (byReason.get(reason) ?? 0) + 1)
+  }
+  console.log('\n=== Skips by reason ===')
+  for (const [reason, n] of [...byReason.entries()].sort((a, b) => b[1] - a[1])) {
+    console.log(`  ${String(n).padStart(5)} × ${reason}`)
+  }
+}
 
 console.log(`
 NEXT STEPS (human, always):
