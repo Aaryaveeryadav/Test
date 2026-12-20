@@ -4,32 +4,48 @@ This folder is gitignored (except this README). It is where you drop the
 chapter textbooks / previous-year papers you want to bulk-register into
 Sahayak without clicking through the uploader 100+ times.
 
-## 1. Put your PDFs here using the folder convention
+## Your existing tree can be copied AS-IS
+
+A Windows tree like `D:\…\NCERT\CLASS 10\English\English_L&L\first flight\…`
+works without renaming. The script understands:
+
+- **`CLASS 10` / `CLASS 12`** (spaces, caps, dashes — all fine) → grade
+- **Subject folders with common names/aliases**: `Maths` → Mathematics,
+  `S Science` → Social Science, `sst` → Social Science, `bio` → Biology,
+  `chem` → Chemistry, `phy` → Physics, `eng` → English,
+  `Applied Maths` → Applied Mathematics, `Hindi` → Hindi (Course-B) in
+  Class 10. Nested subfolders are walked deep — if a subfolder name
+  (`first flight`, `184_English_…`) matches nothing, its parent
+  (`English_L&L`) is used.
+- **PYQ folders**: anything under a folder named `test papers …`,
+  `pyq`, `question papers`, `papers` (or files with `PQ`, `PYQ`, `paper`,
+  `question paper` in the name) is registered as a previous-year paper.
+- **Chapter folders/files**: `ch 9`, `ch9`, `chapter-3` in a folder OR file
+  name, or a leading number (`1_eng_communicative.pdf`) pins the chapter.
+- **Duplicate variant folders** (`English_Communicative`, `English_Communitive`,
+  `English_Communicative (1)` …) are safe: files with the same resolved
+  subject + title + kind are skipped as already-registered.
+
+⚠ **Class 12 Hindi**: "Hindi" alone is ambiguous (Hindi Core vs Hindi
+Elective) — put those files in a `Hindi Core/` or `Hindi Elective/` folder
+(or include it in the file name) or they will be reported and skipped.
+
+## 1. Put your PDFs here
+
+```
+# Windows example (adjust the repo path):
+xcopy "D:\games\PROJECT\NCERT" "C:\sahayak\content\pdfs\ncert" /E /I /H /Y
+```
 
 ```
 content/pdfs/
-  class-10/
-    science/
-      ch1-chemical-reactions.pdf
-      ch10-light-reflection.pdf
-    maths/
-      ch3-pair-of-linear-equations.pdf
-  class-12/
-    physics/
-      ch1-electric-charges.pdf
-  pyq/
-    class-10-science-2023-board.pdf
+  CLASS 10/
+    Science/ch1-chemical-reactions.pdf
+    Maths/ch3-pair-of-linear-equations.pdf
+    test papers all subject/…          ← becomes kind=pyq
+  CLASS 12/
+    Physics/ch 9/ray-optics.pdf        ← chapter 9 from the folder name
 ```
-
-- **Grade** comes from a `class-10` / `class-12` (or `10` / `12`) folder.
-- **Subject** is matched by folder/file name against the subjects that exist
-  in master → Curriculum (e.g. a `science` folder matches subject "Science").
-  A subject must EXIST in the platform first — create missing ones there
-  before ingesting (files that don't match anything are skipped and reported,
-  never guessed).
-- **Chapter** is pinned when the filename contains `ch3` / `chapter-3`.
-- **Kind**: files under `pyq/` (or with "PYQ"/"paper" in the name) become
-  previous-year papers; `notes/` → teacher notes; otherwise textbook.
 
 ## 2. Create `.env.local` next to the project root (one time)
 

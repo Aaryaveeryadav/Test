@@ -8,21 +8,22 @@
  * works on them unchanged. THE SCRIPT NEVER APPROVES ANYTHING: approval
  * stays a human step, and only approved material is ever citable.
  *
- * Folder convention (everything optional except the PDF itself):
+ * Folder convention (everything optional except the PDF itself — messy
+ * real-world trees work: "CLASS 10" with spaces, variant duplicate folders,
+ * book-name subfolders, PYQ folders):
  *
  *   content/pdfs/
- *     class-10/                ← grade hint (class-10 / class-12 / 10 / 12)
- *       science/               ← subject hint (matched against subject names)
- *         ch3-light.pdf        ← "ch3" / "chapter-3" pins the chapter number
- *     class-12/
- *       physics/
- *         ch1-electric-charges.pdf
- *     pyq/                     ← "pyq" segment ⇒ kind=pyq (previous-year paper)
- *       class-10-science-2023.pdf
- *     notes/                   ← "notes" segment ⇒ kind=teacher_notes
+ *     CLASS 10/                ← grade hint ("CLASS 10"/"class-10"/"10")
+ *       Science/               ← subject hint (aliases OK: Maths, S Science…)
+ *         ch3-light.pdf        ← "ch3"/"chapter-3"/leading "1_" pins chapter
+ *       English/               ← nested subfolders are walked; the deepest
+ *         English_L&L/            segment matching a subject wins
+ *           first flight/1_x.pdf
+ *       test papers all subject/   ← "test papers"/"pyq"/"question papers" ⇒
+ *         eng-2023.pdf               kind=pyq
  *
- *   kind defaults to 'textbook'. Unmatched files are REPORTED and skipped —
- *   nothing is guessed into the wrong subject.
+ *   kind defaults to 'textbook'. Unmatched/ambiguous files are REPORTED and
+ *   skipped — nothing is guessed into the wrong subject.
  *
  * Usage (on a machine that can reach Supabase — your PC, not a CI box):
  *   node --env-file=.env.local scripts/ingest-local.mjs --parse-only   # plan only, no DB writes
@@ -71,6 +72,50 @@ if (files.length === 0) {
 }
 
 // ---- filename/folder parsing (no DB needed) -------------------------------
+// Real-world libraries are messy: "CLASS 10" with a space, subject folders
+// like "Maths" / "S Science", textbook-book subfolders ("first flight"),
+// variant duplicate folders ("English_Communicative (1)") and PYQs in folders
+// named "test papers all subject". The rules below accept all of that:
+//   grade   from any "CLASS 10" / "class-10" / "10" segment (spaces allowed)
+//   kind    from folder names (pyq / test papers / question papers / notes /
+//           syllabus) or filename tokens (pyq, pq, pqms, qp, paper, question…)
+//   chapter from "ch3" / "chapter-3" / a leading "1_" in the filename
+//   subject the deepest folder segment that matches a platform subject, with
+//           aliases (maths→mathematics, s science→social science, …)
+const GRADE_SEG = /^class[-_ ]?(\d{1,2})$|^(\d{1,2})$/
+const KIND_FOLDER_TOKENS = [
+  ['pyq', 'pyq'],
+  ['test paper', 'pyq'],
+  ['question paper', 'pyq'],
+  ['sample paper', 'pyq'],
+  ['previous year', 'pyq'],
+  ['papers', 'pyq'],
+  ['notes', 'teacher_notes'],
+  ['syllabus', 'syllabus']
+]
+// Alias → the exact subject name in the platform (grade-scoped matching
+// happens later; aliases only normalise the hint).
+const SUBJECT_ALIASES = {
+  maths: 'mathematics',
+  math: 'mathematics',
+  's science': 'social science',
+  sst: 'social science',
+  social: 'social science',
+  socialscience: 'social science',
+  bio: 'biology',
+  chem: 'chemistry',
+  phy: 'physics',
+  eng: 'english',
+  'ap maths': 'applied mathematics',
+  'applied maths': 'applied mathematics',
+  'applied math': 'applied mathematics',
+  apmath: 'applied mathematics',
+  apmaths: 'applied mathematics',
+  'hindi b': 'hindi (course-b)',
+  'hindi-b': 'hindi (course-b)',
+  'hindi course b': 'hindi (course-b)'
+}
+
 function parseFile(absPath) {
   const rel = relative(PDF_DIR, absPath).replace(/\\/g, '/')
   const segs = rel.split('/').slice(0, -1)
@@ -78,7 +123,7 @@ function parseFile(absPath) {
 
   let grade = null
   for (const s of segs) {
-    const m = s.toLowerCase().match(/^class[-_]?(\d{1,2})$|^(\d{1,2})$/)
+    const m = s.trim().toLowerCase().match(GRADE_SEG)
     const g = m ? Number(m[1] ?? m[2]) : null
     if (g && g >= 1 && g <= 12) { grade = g; break }
   }
@@ -88,29 +133,63 @@ function parseFile(absPath) {
     const g = fm ? Number(fm[1]) : null
     if (g && g >= 1 && g <= 12) grade = g
   }
+
   let kind = 'textbook'
   for (const s of segs) {
-    const k = FOLDER_KINDS[s.toLowerCase()]
-    if (k) { kind = k; break }
+    const norm = s.toLowerCase().replace(/[-_]+/g, ' ').trim()
+    for (const [token, k] of KIND_FOLDER_TOKENS) {
+      if (norm.includes(token)) { kind = k; break }
+    }
+    if (kind !== 'textbook') break
   }
   const lower = name.toLowerCase()
-  for (const [token, k] of [['pyq', 'pyq'], ['previous year', 'pyq'], ['paper', 'pyq']]) {
-    if (lower.includes(token)) { kind = 'pyq'; break }
+  if (
+    lower.includes('pyq') ||
+    lower.includes('question paper') ||
+    lower.includes('test paper') ||
+    lower.includes('previous year') ||
+    /(^|[^a-z])(pqms|pq|qp)([^a-z]|$)/.test(lower)
+  ) {
+    kind = 'pyq'
   }
 
   let chapterNumber = null
   const ch = lower.match(/(?:ch|chapter)[-_ ]?(\d{1,2})/)
-  if (ch) chapterNumber = Number(ch[1])
+  if (ch) {
+    chapterNumber = Number(ch[1])
+  } else {
+    // "1_eng_communicative.pdf" — a leading number pins the chapter too
+    const lead = name.match(/^(\d{1,2})[-_ ]/)
+    if (lead) chapterNumber = Number(lead[1])
+  }
+  if (chapterNumber == null) {
+    // chapter folders: CLASS 12/Physics/ch 9/ray-optics.pdf → 9 (deepest wins)
+    for (let i = segs.length - 1; i >= 0; i--) {
+      const m = segs[i].toLowerCase().trim().match(/^(?:ch|chapter)[-_ ]?(\d{1,2})$/)
+      if (m) { chapterNumber = Number(m[1]); break }
+    }
+  }
 
   const title = name
     .replace(/(?:ch|chapter)[-_ ]?\d{1,2}[-_ ]?/gi, '')
+    .replace(/^\d{1,2}[-_ ]/, '')
     .replace(/\b(pyq|previous[-_ ]?year|board|sample)\b/gi, '')
     .replace(/[-_.]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/\b\w/g, (c) => c.toUpperCase()) || 'Untitled PDF'
 
-  return { rel, grade, kind, chapterNumber, title, subjectHint: segs.length ? segs[segs.length - 1] : name }
+  // Subject hints: every folder segment, deepest first (a "first flight"
+  // subfolder doesn't match anything, but its parent "English_L&L" does).
+  // Grade-like and kind-like segments are never used as subject hints.
+  const hints = []
+  for (let i = segs.length - 1; i >= 0; i--) {
+    const norm = segs[i].toLowerCase().replace(/[-_]+/g, ' ').trim()
+    if (GRADE_SEG.test(norm)) continue
+    if (KIND_FOLDER_TOKENS.some(([t]) => norm.includes(t))) continue
+    hints.push(segs[i])
+  }
+  return { rel, grade, kind, chapterNumber, title, hints }
 }
 
 // ---- DB -------------------------------------------------------------------
@@ -161,25 +240,38 @@ async function alreadyRegistered(subjectId, title, kind) {
 }
 
 function resolveSubject(plan, subjects) {
-  const hint = plan.subjectHint.toLowerCase().replace(/[-_]/g, ' ')
   let pool = subjects
   if (plan.grade) {
     pool = pool.filter((s) => s.classes?.grade === plan.grade)
     if (pool.length === 0) return { subject: null, reason: `grade ${plan.grade} has no active subjects in the platform yet` }
   }
-  let matches = pool.filter((s) => {
-    const n = s.name.toLowerCase()
-    return n.includes(hint) || hint.includes(n)
-  })
-  if (matches.length === 0) {
-    // looser: token overlap ("science-ch1" vs "science")
-    const words = hint.split(' ').filter((w) => w.length > 3)
-    matches = pool.filter((s) => words.some((w) => s.name.toLowerCase().includes(w)))
+  const tried = []
+  for (const raw of plan.hints) {
+    let hint = raw.toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim()
+    if (SUBJECT_ALIASES[hint]) hint = SUBJECT_ALIASES[hint]
+    tried.push(hint)
+    // Exact name first — "science" must not substring-match both
+    // "Science" and "Social Science".
+    let matches = pool.filter((s) => s.name.toLowerCase() === hint)
+    if (matches.length !== 1) {
+      matches = pool.filter((s) => {
+        const n = s.name.toLowerCase()
+        return n.includes(hint) || hint.includes(n)
+      })
+    }
+    if (matches.length === 1) return { subject: matches[0], hintUsed: raw }
+    if (matches.length > 1) {
+      return {
+        subject: null,
+        reason: `“${raw}” is ambiguous in grade ${plan.grade ?? '?'} (${matches.map((m) => m.name).join(', ')}) — use a more specific folder name`
+      }
+    }
+    // no match on this hint — try the next one up the tree
   }
-  if (matches.length === 0) return { subject: null, reason: `no subject named like “${plan.subjectHint}”${plan.grade ? ` in grade ${plan.grade}` : ''} — create it in master → Curriculum first` }
-  if (matches.length > 1 && !plan.grade) return { subject: null, reason: `“${plan.subjectHint}” matches ${matches.length} subjects (${matches.map((m) => `${m.name} C${m.classes?.grade}`).join(', ')}) — put the file in a class-10/ or class-12/ folder` }
-  if (matches.length > 1) return { subject: null, reason: `“${plan.subjectHint}” is ambiguous inside grade ${plan.grade} (${matches.map((m) => m.name).join(', ')})` }
-  return { subject: matches[0] }
+  return {
+    subject: null,
+    reason: `no subject matched (${tried.join(' → ') || 'no folder hints'})${plan.grade ? ` in grade ${plan.grade}` : ''} — create it in master → Curriculum first`
+  }
 }
 
 // ---- main -----------------------------------------------------------------
@@ -206,7 +298,7 @@ for (const plan of plans) {
     report.skipped.push(`${plan.rel} — already ingested earlier (doc ${ledger[plan.rel]})`)
     continue
   }
-  const { subject, reason } = resolveSubject(plan, subjects)
+  const { subject, reason, hintUsed } = resolveSubject(plan, subjects)
   if (!subject) {
     report.skipped.push(`${plan.rel} — ${reason}`)
     continue
@@ -272,12 +364,37 @@ for (const plan of plans) {
   if (extract) {
     try {
       const pages = []
+      // pdf-parse bundles pdf.js v1.10 with NO hasEOL markers — rebuild lines
+      // by grouping text items on their Y transform (same as src/lib/pdf.ts),
+      // otherwise every page becomes one giant line and downstream
+      // heading/topic detection finds nothing.
       const renderPage = async (pageData) => {
         const content = await pageData.getTextContent({ normalizeWhitespace: true, disableCombineTextItems: false })
+        const items = (content.items ?? []).filter((i) => typeof i.str === 'string' && i.str !== '')
+        const lines = []
+        for (const it of items) {
+          const t = it.transform ?? []
+          const y = typeof t[5] === 'number' ? t[5] : 0
+          const x = typeof t[4] === 'number' ? t[4] : 0
+          const w = typeof it.width === 'number' && it.width > 0 ? it.width : 0
+          const line = lines.find((l) => Math.abs(l.y - y) <= 2.5)
+          if (line) line.parts.push({ x, w, s: it.str })
+          else lines.push({ y, parts: [{ x, w, s: it.str }] })
+        }
+        lines.sort((a, b) => b.y - a.y)
         let text = ''
-        for (const item of content.items) {
-          text += item.str ?? ''
-          if (item.hasEOL) text += '\n'
+        for (const line of lines) {
+          line.parts.sort((a, b) => a.x - b.x)
+          for (let i = 0; i < line.parts.length; i++) {
+            const p = line.parts[i]
+            if (i > 0) {
+              const prev = line.parts[i - 1]
+              const gap = p.x - (prev.x + prev.w)
+              if (gap > 1 && !/\s$/.test(prev.s) && !/^\s/.test(p.s)) text += ' '
+            }
+            text += p.s
+          }
+          text += '\n'
         }
         pages.push(text)
         return text
@@ -293,12 +410,12 @@ for (const plan of plans) {
       if (rows.length > 0) await supabase.from('document_pages').insert(rows)
       await supabase.from('documents').update({ status: 'extracted', page_count: pageCount }).eq('id', doc.id)
       const ocr = rows.filter((r) => r.status === 'needs_ocr').length
-      report.uploaded.push(`${plan.rel} → ${subject.name}${plan.grade ? ` (C${plan.grade})` : ''} · extracted ${pageCount} pages${ocr ? ` · ${ocr} need OCR` : ''}`)
+      report.uploaded.push(`${plan.rel} → ${subject.name} [via ${hintUsed}]${plan.grade ? ` (C${plan.grade})` : ''} · extracted ${pageCount} pages${ocr ? ` · ${ocr} need OCR` : ''}`)
     } catch (err) {
-      report.uploaded.push(`${plan.rel} → ${subject.name} · REGISTERED (text extraction failed: ${err.message} — use Extract in the UI)`)
+      report.uploaded.push(`${plan.rel} → ${subject.name} [via ${hintUsed}] · REGISTERED (text extraction failed: ${err.message} — use Extract in the UI)`)
     }
   } else {
-    report.uploaded.push(`${plan.rel} → ${subject.name}${plan.grade ? ` (C${plan.grade})` : ''}${chapterId ? ' · chapter pinned' : ''}`)
+    report.uploaded.push(`${plan.rel} → ${subject.name} [via ${hintUsed}]${plan.grade ? ` (C${plan.grade})` : ''}${chapterId ? ' · chapter pinned' : ''}`)
   }
 }
 
