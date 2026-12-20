@@ -26,6 +26,16 @@ works without renaming. The script understands:
 - **Question-paper set codes** (`31-1-1_Science`, `67-2-1 Accountancy`,
   `2_C_1 …`) are paper codes, not chapters — they become part of the title
   (`Science (set 31-1-1)`) so every set stays a separate document.
+- **Medium folders**: a language-named folder UNDER a subject folder means the
+  medium, not the subject — `Maths/English/ncert-…-chapter-1.pdf` registers as
+  English-medium **Mathematics**, chapter 1.
+- **NCERT Hindi book covers** (आरोह, वितान, अंतरा, अंतराल, स्पर्श, संचयन,
+  क्षितिज, कृतिका) are read from the first pages and pin the exact course —
+  Core / Elective / Course A / Course B — even when the folder just says
+  `Hindi`. A course that doesn't exist in the curriculum is skipped with a
+  clear message, never guessed.
+- The run report ends with a **skip summary by reason** (e.g. `41 × no subject
+  matched …`) for quick counting.
 - **Duplicates**: files that are **byte-identical** (the exact same download
   in two variant folders) collapse to one document automatically. Files with
   the **same title but different content are all kept** — the title gets a
@@ -76,7 +86,13 @@ content/pdfs/
 ```
 NEXT_PUBLIC_SUPABASE_URL=https://rumujdwudkdhtfylvzdk.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=<copy from Vercel → Settings → Environment Variables>
+MAX_DOCUMENT_COUNT=1500
+INGEST_BOARD=CBSE
 ```
+
+- `INGEST_BOARD` (default `CBSE`) — the curriculum stores each subject once
+  per board, so matching is restricted to one board; your NCERT/CBSE library
+  needs no override.
 
 Never paste the service key in chat, screenshots, or git.
 
