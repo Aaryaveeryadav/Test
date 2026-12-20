@@ -365,6 +365,71 @@ function detectBookHint(pageTexts) {
   return null
 }
 
+// ---------------------------------------------------------------------------
+// English-only ingest. CBSE bilingual papers render Hindi in legacy 8-bit
+// fonts (glyphs mapped onto ASCII/Latin-1, or into the Unicode Private Use
+// Area) and Hindi-medium books are plain Unicode Devanagari. Neither renders
+// usefully in the app (tofu boxes) and both poison the search index, so:
+//   • documents that are overwhelmingly non-English are SKIPPED
+//   • stray Hindi/legacy lines inside otherwise-English papers are STRIPPED
+// English question text is never touched — a question may span pages, and the
+// English half of a bilingual paper must survive intact.
+// ---------------------------------------------------------------------------
+const SA_NON_ENGLISH_RE = /[\u0600-\u06FF\u0900-\u097F\u0A00-\u0A7F\uA8E0-\uA8FF\u1CD0-\u1CFF]/
+const SA_PUA_RE = /[\uE000-\uF8FF]/
+const SA_LEGACY_WORDS_RE = /(AWdm|EWoZ|VWm|Zht|hmoVm|hmoJm|Zm_|_mZd|gmBO|gmnoj|gmBμO|nXmWm|amXm|XmoZm|aIZ|N>moQ>r|It\{ME|na_mUw|bJ\^J|AZwnmV|AZwgma|n\[anmQ>r|n\[anW|g_mZ|Mm\`Zm|\{S>e)/
+const SA_BENIGN_LATIN1 = /[\u00b0\u00b1\u00b2\u00b3\u00b5\u00d7\u00f7\u00bc\u00bd\u00be\u2013\u2014\u2018\u2019\u201c\u201d\u2026]/g
+
+function isHindiLine(line) {
+  if (SA_NON_ENGLISH_RE.test(line)) return true
+  const pua = (line.match(SA_PUA_RE) ?? []).length
+  const letters = (line.match(/[A-Za-z]/g) ?? []).length
+  if (pua > 0 && pua > letters) return true // Hindi glyphs hidden in PUA codepoints
+  if (/\$|\{|`/.test(line)) return true // legacy-font matra/conjunct slots — never in English text
+  // any Latin-1 char outside the benign scientific set means a legacy-font glyph
+  const t = line.replace(SA_BENIGN_LATIN1, '').replace(/[\u00b7\u00d7\u00be\u00ae\u00b0\u00ba\u00b1\u00b2\u00b3\u00b5\u00bc\u00bd\u00f7]/g, '')
+  if (/[^\x00-\x7F]/.test(t)) return true
+  if (/[A-Za-z][\u0300-\u036F]/.test(t)) return true
+  if (/[A-Za-z]_|_[A-Za-z]|[A-Za-z]\^|\^[A-Za-z]/.test(line)) return true
+  return SA_LEGACY_WORDS_RE.test(line)
+}
+
+function sanitizePageText(text) {
+  const lines = String(text ?? '').split('\n')
+  let dropped = 0
+  const kept = []
+  for (const raw of lines) {
+    const line = raw.replace(/[\u200B-\u200F\uFEFF]/g, '')
+    if (!line.trim()) { kept.push(''); continue }
+    if (!/[A-Za-z0-9]/.test(line)) { dropped++; continue } // tofu runs / symbol-only noise
+    if (isHindiLine(line)) { dropped++; continue }
+    const cleaned = line.replace(/[\uE000-\uF8FF\u0300-\u036F]/g, '').trimEnd()
+    // husk filter: after stripping hidden-font glyphs, a line with neither a
+    // 2+ letter English word nor digits/percent is punctuation debris from a
+    // removed Hindi line — drop it (real MCQ options like "(a) 400%" survive).
+    const sansRoman = cleaned.replace(/\b[ivxlcdm]+\b/gi, '')
+    if (!/[A-Za-z]{2,}/.test(sansRoman) && !/[0-9%]/.test(cleaned)) { dropped++; continue }
+    kept.push(cleaned)
+  }
+  return { text: kept.join('\n').replace(/\n{3,}/g, '\n\n'), dropped }
+}
+
+function gateEnglishOnly(pageTexts) {
+  let hindiLines = 0, textLines = 0
+  for (const t of pageTexts) {
+    if (!t?.trim()) continue
+    for (const line of t.split('\n')) {
+      if (!line.trim() || !/[A-Za-z0-9]/.test(line)) continue
+      textLines++
+      if (isHindiLine(line)) hindiLines++
+    }
+  }
+  // Bilingual English-medium papers are ~50% Hindi (the Hindi half is printed
+  // alongside English) and MUST be kept — only predominantly non-English
+  // documents (Hindi-medium books, Urdu/Punjabi/VI papers) are skipped.
+  return { keep: textLines === 0 || hindiLines / textLines <= 0.7, hindiLines, textLines }
+}
+
 const CHAPTER_NAME_STOP = new Set([
   'test', 'tests', 'pyq', 'paper', 'papers', 'question paper', 'exam',
   'examination', 'worksheet', 'assignment', 'notes', 'practice', 'revision',
@@ -623,6 +688,32 @@ for (const plan of plans) {
     } catch (err) {
       pages = null
       extractErr = err
+    }
+  }
+
+  // ---- English-only ingest: skip non-English docs, strip stray Hindi lines --
+  if (pages) {
+    const hindiFolder = plan.rel.split('/').some((s) => s.trim().toLowerCase() === 'hindi')
+    const nonEnglishName = /(?:^|[^A-Za-z])(VI|Blind|Punjabi|Urdu)(?=[^A-Za-z]|$)/i.test(plan.rel)
+    const gate = gateEnglishOnly(pages)
+    if (hindiFolder || nonEnglishName || !gate.keep) {
+      const why = hindiFolder
+        ? 'Hindi medium'
+        : nonEnglishName
+          ? 'VI/blind/Urdu/Punjabi variant'
+          : `${gate.hindiLines}/${gate.textLines} text lines are non-English`
+      report.skipped.push(`${plan.rel} — skipped (English-only ingest: ${why})`)
+      continue
+    }
+    let strippedLines = 0
+    for (let i = 0; i < pages.length; i++) {
+      const r = sanitizePageText(pages[i])
+      if (r.text !== pages[i]) pages[i] = r.text
+      strippedLines += r.dropped
+    }
+    if (strippedLines > 0) {
+      report.sanitizedDocs = (report.sanitizedDocs ?? 0) + 1
+      report.hindiLinesStripped = (report.hindiLinesStripped ?? 0) + strippedLines
     }
   }
 
