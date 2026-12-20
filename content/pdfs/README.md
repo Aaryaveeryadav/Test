@@ -18,13 +18,37 @@ works without renaming. The script understands:
   (`first flight`, `184_English_…`) matches nothing, its parent
   (`English_L&L`) is used.
 - **PYQ folders**: anything under a folder named `test papers …`,
-  `pyq`, `question papers`, `papers` (or files with `PQ`, `PYQ`, `paper`,
-  `question paper` in the name) is registered as a previous-year paper.
+  `pyq`, `question papers`, `papers`, `test` (or files with `PQ`, `PYQ`,
+  `paper`, `question paper` in the name) is registered as a previous-year
+  paper.
 - **Chapter folders/files**: `ch 9`, `ch9`, `chapter-3` in a folder OR file
   name, or a leading number (`1_eng_communicative.pdf`) pins the chapter.
-- **Duplicate variant folders** (`English_Communicative`, `English_Communitive`,
-  `English_Communicative (1)` …) are safe: files with the same resolved
-  subject + title + kind are skipped as already-registered.
+- **Question-paper set codes** (`31-1-1_Science`, `67-2-1 Accountancy`,
+  `2_C_1 …`) are paper codes, not chapters — they become part of the title
+  (`Science (set 31-1-1)`) so every set stays a separate document.
+- **Duplicates**: files that are **byte-identical** (the exact same download
+  in two variant folders) collapse to one document automatically. Files with
+  the **same title but different content are all kept** — the title gets a
+  suffix (`… (2)`) — because different question papers must never be dropped.
+  Lookalike re-scans (same first-page text, different bytes) are registered
+  but flagged in the run report for you to review.
+
+## What the ingest reads from INSIDE each PDF (with `--extract`)
+
+The script reads the first pages of every PDF and lets the document decide
+its own context (plain pattern matching — no AI service, nothing invented):
+
+- **Chapter name extracted from content**: a heading like `CHAPTER 4`,
+  `Chapter 4 : Carbon and its Compounds`, `Ch- 4 Quadratic Equations` or
+  Hindi `पाठ 4 : मन के भोले भाले बादल` gives the chapter number AND name.
+  A missing chapter is **created with that name**; an existing
+  placeholder-named chapter (`Chapter 4`) is **renamed** to it. Chapter
+  titles a human set are never overwritten.
+- **Chapter-wise vs subject-wide PYQs**: a paper whose first pages name a
+  chapter is attached to that chapter; a full board paper (no chapter
+  heading) stays subject-wide. The run report shows what was attached.
+- Filename hints and content headings are cross-checked — disagreements are
+  reported, content wins only when it carries the chapter name.
 
 ⚠ **Class 12 Hindi**: "Hindi" alone is ambiguous (Hindi Core vs Hindi
 Elective) — put those files in a `Hindi Core/` or `Hindi Elective/` folder
