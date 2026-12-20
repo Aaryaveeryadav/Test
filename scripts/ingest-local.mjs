@@ -391,7 +391,7 @@ function detectChapterContext(pageTexts) {
   const lines = head.split('\n').map((s) => s.trim()).filter(Boolean)
   for (let i = 0; i < Math.min(lines.length, 14); i++) {
     const m = lines[i].match(/^\s*(?:chapter|ch\.?)\s*[-_.:#()]?\s*(\d{1,2})\b\s*(?::|[.\-–—)\]])?\s*(.*)$/i) ||
-      lines[i].match(/^\s*पाठ\s*[-_.:#()]?\s*(\d{1,2})\s*(?::|[.\-–—)\]])?\s*(.*)$/)
+      lines[i].match(/^\s*(?:पाठ|अध्याय)\s*[-_.:#()]?\s*(\d{1,2})\s*(?::|[.\-–—)\]])?\s*(.*)$/)
     if (!m) continue
     const number = Number(m[1])
     if (number < 1 || number > 30) continue
@@ -401,7 +401,7 @@ function detectChapterContext(pageTexts) {
       // NCERT openers often print the number and the name on separate lines:
       // "CHAPTER 4" \n "Carbon and its Compounds" — peek the next line(s).
       for (let j = i + 1; j <= Math.min(i + 2, lines.length - 1); j++) {
-        if (/^\s*(?:chapter|ch\.?|पाठ)\s*[-_.:#()]?\s*\d/i.test(lines[j])) break
+        if (/^\s*(?:chapter|ch\.?|पाठ|अध्याय)\s*[-_.:#()]?\s*\d/i.test(lines[j])) break
         const candidate = cleanChapterName(lines[j])
         if (candidate && /^[A-Z\u0900-\u097F“"]/.test(candidate)) { name = candidate; break }
         if (candidate) break
