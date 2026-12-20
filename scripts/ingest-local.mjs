@@ -229,7 +229,10 @@ function parseFile(absPath) {
   // Science" …) carry CBSE set codes, not chapters — keep the code in the
   // title so every SET stays a distinct document (two papers from the same
   // subject share the cleaned name otherwise).
-  const qpCode = name.match(/^(\d{1,2})[-_ ]([A-Za-z]?\d{1,2}|[A-Za-z])[-_ ]([A-Za-z]?\d{1,2}|[A-Za-z])[-_ ](.+)$/)
+  // downloader prefixes ("1160-1_2-4-1 English…") sit in front of the set code
+  const stripped = name.replace(/^\d{3,4}[-_ ]\d{1,2}[-_ ](?=\d{1,2}[-_ ]\d)/, '')
+  const qpCode = stripped.match(/^(\d{1,2})[-_ ]([A-Za-z]?\d{1,2}|[A-Za-z])[-_ ]([A-Za-z]?\d{1,2}|[A-Za-z])[-_ ](.+)$/)
+  if (qpCode && kind === 'textbook') kind = 'pyq' // a 3-part CBSE set code is always a question paper
   let title
   if (qpCode) {
     const base = qpCode[4]
@@ -413,11 +416,13 @@ function detectChapterContext(pageTexts) {
 // safe to rename from extracted content. Anything a human typed (a real
 // subject-style name) is never touched.
 const AUTO_CHAPTER_TITLE = /^(chapter|ch\.?|unit)\s*[-_.#]?\s*\d{1,2}$|^\d{1,2}$|^untitled.*$/i
+const JUNK_CHAPTER_TITLE = /^ncert books? class \d+/i
+const isAutoChapterTitle = (t) => AUTO_CHAPTER_TITLE.test(t) || JUNK_CHAPTER_TITLE.test(t) || t.length > 60
 async function ensureChapter(subject, number, name) {
   const chapters = await loadChapters(subject.id)
   const found = chapters.find((c) => c.number === number)
   if (found) {
-    if (name && AUTO_CHAPTER_TITLE.test(found.title.trim()) && found.title.trim().toLowerCase() !== name.toLowerCase()) {
+    if (name && isAutoChapterTitle(found.title.trim()) && found.title.trim().toLowerCase() !== name.toLowerCase()) {
       const { error } = await supabase.from('chapters').update({ title: name }).eq('id', found.id)
       if (!error) return { id: found.id, renamed: found.title }
       return { id: found.id }
