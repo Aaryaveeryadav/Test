@@ -36,11 +36,12 @@
  */
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, extname, basename } from 'node:path'
-import { randomUUID } from 'node:crypto'
+import { randomUUID, createHash } from 'node:crypto'
 
 const ROOT = process.cwd()
 const PDF_DIR = join(ROOT, 'content', 'pdfs')
 const LEDGER = join(PDF_DIR, '.ingested.json')
+const HASHES = join(PDF_DIR, '.hashes.json')
 const KINDS = ['textbook', 'syllabus', 'teacher_notes', 'pyq', 'other']
 const FOLDER_KINDS = { pyq: 'pyq', notes: 'teacher_notes', syllabus: 'syllabus' }
 const MAX_BYTES = Number(process.env.MAX_UPLOAD_MB || 25) * 1024 * 1024
@@ -90,6 +91,7 @@ const KIND_FOLDER_TOKENS = [
   ['sample paper', 'pyq'],
   ['previous year', 'pyq'],
   ['papers', 'pyq'],
+  ['test', 'pyq'],
   ['notes', 'teacher_notes'],
   ['syllabus', 'syllabus']
 ]
@@ -154,13 +156,24 @@ function parseFile(absPath) {
   }
 
   let chapterNumber = null
-  const ch = lower.match(/(?:ch|chapter)[-_ ]?(\d{1,2})/)
+  // "ch4" / "chapter-3" / "ch 9" in the NAME — but NOT inside an NCERT book
+  // code (kech101, lech201: the "ch" there is part of the code), so the match
+  // requires a non-letter before "ch" and a non-digit after the number.
+  const ch = lower.match(/(?:^|[^a-z])ch(?:apter)?[-_ ]?(\d{1,2})(?=\D|$)/)
   if (ch) {
     chapterNumber = Number(ch[1])
   } else {
-    // "1_eng_communicative.pdf" — a leading number pins the chapter too
-    const lead = name.match(/^(\d{1,2})[-_ ]/)
-    if (lead) chapterNumber = Number(lead[1])
+    // "1_eng_communicative.pdf" — a leading number pins the chapter too, but
+    // NOT question-paper codes: "2-1-1 English L & L", "31-1-1_Science",
+    // "2_C_1 Social Science" are paper set numbers (CBSE subject codes), not
+    // chapters. Cap at 15 and reject when more number/separator groups follow.
+    const lead = name.match(/^(\d{1,2})[-_ ](.+)$/)
+    if (lead) {
+      const n = Number(lead[1])
+      const rest = lead[2]
+      const looksLikeQpCode = /^\d/.test(rest) || /\S*[-_ ]\d/.test(rest)
+      if (n >= 1 && n <= 15 && /[a-z]/i.test(rest) && !looksLikeQpCode) chapterNumber = n
+    }
   }
   if (chapterNumber == null) {
     // chapter folders: CLASS 12/Physics/ch 9/ray-optics.pdf → 9 (deepest wins)
@@ -275,13 +288,50 @@ function resolveSubject(plan, subjects) {
 }
 
 // ---- main -----------------------------------------------------------------
-const plans = files.map(parseFile)
-console.log(`Found ${files.length} PDF(s)\n`)
+const argOption = (name) => {
+  const i = process.argv.indexOf(name)
+  return i >= 0 && i + 1 < process.argv.length ? process.argv[i + 1] : null
+}
+const includeFilter = argOption('--filter') // comma-separated substrings — keep matches
+const excludeFilter = argOption('--exclude') // comma-separated substrings — drop matches
+const matchesAnyList = (rel, list) =>
+  String(list)
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+    .some((s) => rel.toLowerCase().includes(s))
+
+let plans = files.map(parseFile)
+const foundTotal = plans.length
+if (includeFilter) plans = plans.filter((p) => matchesAnyList(p.rel, includeFilter))
+if (excludeFilter) plans = plans.filter((p) => !matchesAnyList(p.rel, excludeFilter))
+
+// Content-hash grouping BEFORE anything else: variant folders ("English_L&L",
+// "ENGLISH_L&L (1)", "English_Language_Literature (1)" …) usually hold
+// byte-identical downloads — only the first copy of each unique file is
+// ever registered. Hashes are remembered across runs in .hashes.json.
+const hashOwner = new Map()
+let duplicateCount = 0
+for (const p of plans) {
+  const buf = readFileSync(join(PDF_DIR, p.rel))
+  p.sha = createHash('sha256').update(buf).digest('hex')
+  p.bytes = buf.length
+  if (hashOwner.has(p.sha)) duplicateCount += 1
+  else hashOwner.set(p.sha, p.rel)
+}
+
+console.log(
+  `Found ${foundTotal} PDF(s)` +
+    (foundTotal !== plans.length ? `, ${plans.length} after filters` : '') +
+    (duplicateCount ? `, ${duplicateCount} byte-identical duplicates` : '') +
+    '\n'
+)
 
 if (parseOnly) {
   console.log('PARSE-ONLY plan (no DB contacted — subject resolution happens on a real run):\n')
   for (const p of plans) {
-    console.log(`  ${p.rel}\n    kind=${p.kind} grade=${p.grade ?? '?'} chapter=${p.chapterNumber ?? '-'} title="${p.title}"`)
+    const dup = hashOwner.get(p.sha) !== p.rel ? `\n    ⧉ duplicate of ${hashOwner.get(p.sha)}` : ''
+    console.log(`  ${p.rel}\n    kind=${p.kind} grade=${p.grade ?? '?'} chapter=${p.chapterNumber ?? '-'} title="${p.title}"${dup}`)
   }
   console.log('\nNext: node --env-file=.env.local scripts/ingest-local.mjs')
   process.exit(0)
@@ -290,12 +340,18 @@ if (parseOnly) {
 const subjects = await loadSubjects()
 const uploader = await masterProfileId()
 const ledger = existsSync(LEDGER) ? JSON.parse(readFileSync(LEDGER, 'utf8')) : {}
+const priorHashes = existsSync(HASHES) ? JSON.parse(readFileSync(HASHES, 'utf8')) : {}
+const registeredHashes = new Set()
 let used = await documentCount()
 const report = { uploaded: [], skipped: [], failed: [] }
 
 for (const plan of plans) {
   if (ledger[plan.rel]) {
     report.skipped.push(`${plan.rel} — already ingested earlier (doc ${ledger[plan.rel]})`)
+    continue
+  }
+  if (priorHashes[plan.sha] || registeredHashes.has(plan.sha)) {
+    report.skipped.push(`${plan.rel} — identical content already ingested (${priorHashes[plan.sha] ?? hashOwner.get(plan.sha)})`)
     continue
   }
   const { subject, reason, hintUsed } = resolveSubject(plan, subjects)
@@ -360,6 +416,8 @@ for (const plan of plans) {
   }
   used += 1
   ledger[plan.rel] = doc.id
+  registeredHashes.add(plan.sha)
+  priorHashes[plan.sha] = plan.rel
 
   if (extract) {
     try {
@@ -420,6 +478,7 @@ for (const plan of plans) {
 }
 
 writeFileSync(LEDGER, JSON.stringify(ledger, null, 2))
+writeFileSync(HASHES, JSON.stringify(priorHashes, null, 2))
 
 console.log(`\n=== Result: ${report.uploaded.length} registered · ${report.skipped.length} skipped · ${report.failed.length} failed ===`)
 for (const line of report.uploaded) console.log(`  ✓ ${line}`)

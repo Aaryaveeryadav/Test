@@ -62,10 +62,22 @@ Never paste the service key in chat, screenshots, or git.
 node --env-file=.env.local scripts/ingest-local.mjs --parse-only   # see the plan, no DB
 node --env-file=.env.local scripts/ingest-local.mjs --extract      # upload + register + extract text
 node --env-file=.env.local scripts/ingest-local.mjs                # upload + register only
+
+# Staged runs (recommended for big libraries — register textbooks first,
+# question papers later):
+node --env-file=.env.local scripts/ingest-local.mjs --exclude "question paper,test papers,test" --extract
+node --env-file=.env.local scripts/ingest-local.mjs --filter "CLASS 10/Science" --extract
 ```
 
-Re-runs are safe — an internal ledger (`.ingested.json`) skips files already
-registered, and same-title duplicates are detected server-side too.
+- `--filter "a,b"` — only process files whose path contains any substring.
+- `--exclude "a,b"` — skip files whose path contains any substring.
+- **Byte-identical duplicates are collapsed automatically** (variant folders
+  holding the same download register once; `.hashes.json` remembers).
+- Re-runs are safe — the ledger (`.ingested.json`) skips registered files.
+- If your unique-file count exceeds 300, add `MAX_DOCUMENT_COUNT=1500` to
+  `.env.local` (the script reads it locally; default quota is 300).
+- Watch storage: Supabase free tier holds ~1 GB of PDFs. Check
+  Supabase → Settings → Usage before large runs.
 
 ## 4. The human step (always)
 
