@@ -85,6 +85,7 @@ export async function POST(req: NextRequest) {
 
   const admin = createAdminClient()
   let chatId = body.chat_id ?? null
+  let chatCreatedHere = false
   let scopeSubject = body.subject_id
   let scopeChapter = body.chapter_id ?? null
 
@@ -127,6 +128,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Could not start the chat. Please try again.' }, { status: 500 })
     }
     chatId = chat.id
+    chatCreatedHere = true
   }
 
   // Windowed history for follow-up questions.
@@ -217,11 +219,16 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const result = await answerQuestion({
-      question: body.message,
-      scope,
-      history
-    })
+    const result = await answerQuestion(
+      {
+        question: body.message,
+        scope,
+        history
+      },
+      // Leave ~15 s of headroom under the platform kill so a slow model fails
+      // with a clear JSON message instead of an opaque gateway error.
+      { deadlineAt: Date.now() + 105_000 }
+    )
 
     // Remember this answer so the next student asking the same question gets
     // it instantly. Only grounded, cited answers are stored — extension
@@ -294,6 +301,21 @@ export async function POST(req: NextRequest) {
       }
     })
   } catch (err) {
+    // Don't leave a "ghost" chat behind: when the model call fails before any
+    // message is saved, the chat row would sit in the student's Recent
+    // questions list showing only the question title and opening to an empty
+    // page. Delete it when it was created by this request and is empty.
+    if (chatCreatedHere && chatId) {
+      try {
+        const { count } = await admin
+          .from('messages')
+          .select('id', { count: 'exact', head: true })
+          .eq('chat_id', chatId)
+        if ((count ?? 0) === 0) await admin.from('chats').delete().eq('id', chatId)
+      } catch {
+        // Best-effort cleanup; never mask the original error.
+      }
+    }
     if (err instanceof OllamaError) {
       const status = err.status === 'overloaded' ? 429 : err.status === 'timeout' ? 504 : 503
       return NextResponse.json(

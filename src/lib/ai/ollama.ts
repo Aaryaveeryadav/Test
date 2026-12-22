@@ -110,7 +110,7 @@ export async function embedTexts(texts: string[]): Promise<number[][]> {
     const res = await fetch(`${BASE_URL}/api/embed`, {
       method: 'POST',
       headers: ollamaHeaders(),
-      body: JSON.stringify({ model: EMBED_MODEL, input: texts }),
+      body: JSON.stringify({ model: EMBED_MODEL, input: texts, keep_alive: '30m' }),
       signal: AbortSignal.timeout(20_000)
     })
     if (!res.ok) throw new OllamaError(`Embedding failed (HTTP ${res.status}).`, 'error')
@@ -171,6 +171,7 @@ export async function chatJson(
         ],
         stream: false,
         format: 'json',
+        keep_alive: '30m',
         options: { temperature: opts?.temperature ?? 0.4, num_ctx: 8192 }
       }),
       signal: AbortSignal.timeout(opts?.timeoutMs ?? 120_000)
@@ -190,3 +191,26 @@ export async function chatJson(
 }
 
 export const modelInfo = () => ({ baseUrl: BASE_URL, chatModel: CHAT_MODEL, embedModel: EMBED_MODEL })
+
+// --- Warm-up -------------------------------------------------------------------
+
+/**
+ * Ask Ollama to load the chat model into memory and keep it resident for 30
+ * minutes (an empty-prompt generate call only loads the model — no tokens are
+ * produced). Fired in the background after a successful health check so the
+ * FIRST question of a session doesn't pay the cold-load penalty on the GPU,
+ * which is what makes it run into the serverless time limit.
+ */
+export async function warmChatModel(timeoutMs = 120_000): Promise<boolean> {
+  try {
+    const res = await fetch(`${BASE_URL}/api/generate`, {
+      method: 'POST',
+      headers: ollamaHeaders(),
+      body: JSON.stringify({ model: CHAT_MODEL, keep_alive: '30m', stream: false }),
+      signal: AbortSignal.timeout(timeoutMs)
+    })
+    return res.ok
+  } catch {
+    return false
+  }
+}

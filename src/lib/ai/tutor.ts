@@ -241,7 +241,7 @@ export function questionTouchesCurriculum(question: string, scope: TutorScope): 
   return false
 }
 
-export async function answerQuestion(req: TutorRequest): Promise<TutorResult> {
+export async function answerQuestion(req: TutorRequest, opts?: { deadlineAt?: number }): Promise<TutorResult> {
   const scope = req.scope
 
   // Deterministic scope guard: nothing enabled and no chapter → refuse without
@@ -325,9 +325,22 @@ export async function answerQuestion(req: TutorRequest): Promise<TutorResult> {
   const system = buildSystemPrompt(scope)
   const user = buildUserPrompt(req, passages, scope, chapterTitles)
 
+  // Serverless deadline: the platform (Vercel) hard-kills this function at its
+  // maxDuration, and a killed function returns a non-JSON error page which the
+  // student sees as a cryptic "network problem". Fail EARLY with a clear,
+  // actionable message instead — leaving a safety margin for the DB writes.
+  const remainingMs = opts?.deadlineAt ? opts.deadlineAt - Date.now() : null
+  if (remainingMs !== null && remainingMs < 15_000) {
+    throw new OllamaError(
+      'The tutor ran out of time for this question. Please press Send and try again — answers are much faster once the model is warm, and shorter questions help.',
+      'timeout'
+    )
+  }
+  const timeoutMs = remainingMs !== null ? Math.max(10_000, Math.min(remainingMs - 3_000, 110_000)) : undefined
+
   let parsed: Record<string, unknown>
   try {
-    parsed = await chatJson(system, user, { temperature: 0.4 })
+    parsed = await chatJson(system, user, { temperature: 0.4, timeoutMs })
   } catch (err) {
     if (err instanceof OllamaError) throw err
     throw err
