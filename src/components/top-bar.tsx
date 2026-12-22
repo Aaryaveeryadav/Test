@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { ChevronDown, LogOut, Sparkles } from 'lucide-react'
 import { activeNavItem, ROLE_ROOT } from '@/lib/nav-config'
 import { t, type Lang } from '@/lib/i18n'
+import { writeSubjectCookie, readSubjectCookie } from '@/lib/subject-scope'
 import type { Role } from '@/lib/types'
 
 /**
@@ -47,14 +48,33 @@ export function TopBar({
   const inScopeContext =
     Boolean(subjectPageMatch) || pathname.startsWith('/student/tutor') || pathname.startsWith('/student/practice')
   const querySubject = params.get('subject')
+  // Last subject the user picked anywhere (TopBar selector or a subject page
+  // visit) — kept in a cookie so every subject-scoped page opens on it.
+  const [cookieSubject, setCookieSubject] = useState<string | null>(null)
+  useEffect(() => {
+    if (!isStudent) return
+    setCookieSubject(readSubjectCookie())
+  }, [isStudent])
+  const pageOrQuerySubject = subjectPageMatch?.[1] ?? (subjects?.some((s) => s.id === querySubject) ? querySubject : null)
+  useEffect(() => {
+    // Visiting a subject page (or a scope page with ?subject=) expresses a
+    // choice — sync the cookie so other pages follow.
+    if (!isStudent || !pageOrQuerySubject || pageOrQuerySubject === cookieSubject) return
+    writeSubjectCookie(pageOrQuerySubject)
+    setCookieSubject(pageOrQuerySubject)
+  }, [isStudent, pageOrQuerySubject, cookieSubject])
   const currentSubjectId =
-    subjectPageMatch?.[1] ??
-    (subjects?.some((s) => s.id === querySubject) ? querySubject : subjects?.[0]?.id)
+    pageOrQuerySubject ?? (cookieSubject && subjects?.some((s) => s.id === cookieSubject) ? cookieSubject : subjects?.[0]?.id)
 
   const changeSubject = (id: string) => {
+    // One selection = the whole site follows: persist it, then either navigate
+    // to the subject's page (scope pages update via ?subject=) or re-render the
+    // current page server-side with the new cookie.
+    writeSubjectCookie(id)
+    setCookieSubject(id)
     if (subjectPageMatch) router.push(`/student/subject/${id}`)
     else if (inScopeContext) router.replace(`${pathname}?subject=${id}`)
-    else router.push(`/student/subject/${id}`)
+    else router.refresh()
   }
 
   // Ctrl/Cmd+K → open the tutor ("Show me the ways").

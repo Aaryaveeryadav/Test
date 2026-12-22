@@ -3,8 +3,10 @@ import { requireRole } from '@/lib/auth'
 import { getStudentContext, getSubjectChapters, getSchoolSettings } from '@/lib/data'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ActionForm } from '@/components/action-form'
+import { PaperBuilderFields } from '@/components/paper-builder-fields'
 import { createPaper } from '@/actions/paper-actions'
-import { PAPER_DIFFICULTY_LABEL, PAPER_DISCLAIMER } from '@/lib/paper'
+import { resolveDefaultSubjectId } from '@/lib/subject-scope'
+import { PAPER_DISCLAIMER } from '@/lib/paper'
 import { Badge, Card, CardTitle, EmptyState, PageHeader } from '@/components/ui'
 import { formatDateTime } from '@/lib/utils'
 
@@ -30,8 +32,16 @@ export default async function PaperBuilderPage() {
   }
 
   const admin = createAdminClient()
-  const subjectId = ctx.subjects[0].id
-  const chapters = await getSubjectChapters(subjectId)
+  // Site-wide subject scope: honour ?subject= / the TopBar subject cookie
+  // instead of always defaulting to the first enabled subject.
+  const subjectId = (await resolveDefaultSubjectId(ctx.subjects)) ?? ctx.subjects[0].id
+  // Chapters for EVERY enabled subject — the picker swaps the list when the
+  // subject changes without a server round-trip.
+  const chapterLists = await Promise.all(ctx.subjects.map(async (s) => [s.id, await getSubjectChapters(s.id)] as const))
+  const chaptersBySubject: Record<string, { id: string; number: number; title: string; topicCount: number }[]> = {}
+  for (const [sid, chapters] of chapterLists) {
+    chaptersBySubject[sid] = chapters.map((c) => ({ id: c.id, number: c.number, title: c.title, topicCount: c.topics.length }))
+  }
   await getSchoolSettings(ctx.schoolId)
 
   const { data: papers } = await admin
@@ -57,83 +67,7 @@ export default async function PaperBuilderPage() {
       <Card className="mb-6">
         <CardTitle>New paper</CardTitle>
         <ActionForm action={createPaper} submitLabel="Build paper">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="label" htmlFor="paper-subject">
-                Subject (your class section&apos;s subjects)
-              </label>
-              <select id="paper-subject" name="subject_id" className="input" defaultValue={subjectId}>
-                {ctx.subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="label" htmlFor="paper-count">
-                Questions
-              </label>
-              <select id="paper-count" name="count" className="input" defaultValue="8">
-                <option value="5">5 questions</option>
-                <option value="8">8 questions</option>
-                <option value="10">10 questions</option>
-              </select>
-            </div>
-            <div>
-              <label className="label" htmlFor="paper-duration">
-                Duration (timed — auto-submits)
-              </label>
-              <select id="paper-duration" name="duration" className="input" defaultValue="30">
-                <option value="15">15 minutes</option>
-                <option value="30">30 minutes</option>
-                <option value="45">45 minutes</option>
-              </select>
-            </div>
-            <div>
-              <label className="label" htmlFor="paper-difficulty">
-                Difficulty
-              </label>
-              <select id="paper-difficulty" name="difficulty" className="input" defaultValue="mixed">
-                {Object.entries(PAPER_DIFFICULTY_LABEL).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <p className="mt-1 text-xs text-stone-400">Difficulty applies to AI-generated practice only — board questions keep their original level.</p>
-            </div>
-          </div>
-
-          <fieldset className="mt-4">
-            <legend className="label">Chapters</legend>
-            {chapters.length === 0 ? (
-              <p className="text-sm text-stone-500">No chapters configured for this subject yet.</p>
-            ) : (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {chapters.map((c) => (
-                  <label key={c.id} className="flex items-start gap-2 rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm">
-                    <input type="checkbox" name="chapter_ids" value={c.id} className="mt-0.5 h-4 w-4 accent-rose-600" />
-                    <span>
-                      <span className="font-medium text-stone-800">
-                        Ch {c.number}. {c.title}
-                      </span>
-                      <span className="block text-xs text-stone-400">{c.topics.length} topics</span>
-                    </span>
-                  </label>
-                ))}
-              </div>
-            )}
-          </fieldset>
-
-          <label className="mt-4 flex items-start gap-2 text-sm text-stone-700">
-            <input type="checkbox" name="include_ai" defaultChecked className="mt-0.5 h-4 w-4 accent-rose-600" />
-            <span>
-              Fill any remaining slots with AI-generated practice (local model, tied to approved material, labelled
-              &ldquo;AI-generated practice&rdquo;). If the model is offline or no approved questions exist, the paper simply
-              says so — nothing is invented.
-            </span>
-          </label>
+          <PaperBuilderFields subjects={ctx.subjects.map((s) => ({ id: s.id, name: s.name }))} chaptersBySubject={chaptersBySubject} defaultSubjectId={subjectId} />
         </ActionForm>
       </Card>
 
