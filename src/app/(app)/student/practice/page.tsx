@@ -8,7 +8,7 @@ import { saveAttempt } from '@/actions/student-actions'
 import { flagQuestion, toggleSavedQuestion } from '@/actions/paper-actions'
 import { AnswerKeyBadge, QuestionSourceBadge } from '@/components/question-quality'
 import { stripDemoSuffix } from '@/lib/utils'
-import { resolveDefaultSubjectId } from '@/lib/subject-scope'
+import { resolveDefaultSubjectId } from '@/lib/subject-scope-server'
 
 export const metadata = { title: 'Practice' }
 
