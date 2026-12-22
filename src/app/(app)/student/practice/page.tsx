@@ -8,6 +8,7 @@ import { saveAttempt } from '@/actions/student-actions'
 import { flagQuestion, toggleSavedQuestion } from '@/actions/paper-actions'
 import { AnswerKeyBadge, QuestionSourceBadge } from '@/components/question-quality'
 import { stripDemoSuffix } from '@/lib/utils'
+import { resolveDefaultSubjectId } from '@/lib/subject-scope'
 
 export const metadata = { title: 'Practice' }
 
@@ -28,7 +29,7 @@ export default async function PracticePage({
     )
   }
 
-  const subjectId = ctx.subjects.some((s) => s.id === params.subject) ? params.subject! : ctx.subjects[0].id
+  const subjectId = (await resolveDefaultSubjectId(ctx.subjects, params.subject)) ?? ctx.subjects[0].id
   const subject = ctx.subjects.find((s) => s.id === subjectId)!
   const chapters = await getSubjectChapters(subjectId)
   const chapterId = params.chapter && chapters.some((c) => c.id === params.chapter) ? params.chapter : null

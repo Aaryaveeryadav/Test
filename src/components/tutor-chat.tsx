@@ -225,6 +225,31 @@ export function TutorChat({
               checks), <strong>practise questions</strong>, and review your <strong>mistake notebook</strong>. Repeated
               questions already answered work instantly from the answer store. Nothing falls back to a cloud AI.
             </p>
+            <details className="mt-2 rounded-lg border border-amber-200 bg-white/60">
+              <summary className="cursor-pointer px-2 py-1.5 text-xs font-semibold">How to bring the model online</summary>
+              <ol className="list-decimal space-y-1 px-5 py-2 text-xs leading-relaxed">
+                <li>
+                  On the computer that runs the AI (Ollama): make sure Ollama is started and the model is pulled —{' '}
+                  <code className="rounded bg-stone-100 px-1">ollama list</code> should show the tutor model.
+                </li>
+                <li>
+                  Expose it to this app with the tunnel matching the configured <code className="rounded bg-stone-100 px-1">OLLAMA_BASE_URL</code>,
+                  e.g.{' '}
+                  <code className="mt-1 block break-all rounded bg-stone-100 px-1 py-0.5">
+                    ngrok http 11434 --host-header=&quot;localhost:11434&quot; --basic-auth=&quot;USER:PASS&quot; --url=https://YOUR-TUNNEL.ngrok-free.dev
+                  </code>
+                  The URL and the basic-auth user/password must match the <code>OLLAMA_BASE_URL</code> and{' '}
+                  <code>OLLAMA_BASIC_AUTH</code> environment values.
+                </li>
+                <li>
+                  Come back here and press <strong>Check again</strong> — or open{' '}
+                  <a href="/api/model-health" className="underline" target="_blank" rel="noreferrer">
+                    /api/model-health
+                  </a>{' '}
+                  to see which models the app can see.
+                </li>
+              </ol>
+            </details>
             <button
               type="button"
               onClick={() => {

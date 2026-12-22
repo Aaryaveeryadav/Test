@@ -1,6 +1,7 @@
 import { requireRole } from '@/lib/auth'
 import { getStudentContext, getSubjectChapters } from '@/lib/data'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { resolveDefaultSubjectId } from '@/lib/subject-scope'
 import { TutorChat } from '@/components/tutor-chat'
 import { EmptyState, PageHeader } from '@/components/ui'
 import type { ChatListItem } from '@/lib/types'
@@ -43,8 +44,7 @@ export default async function TutorPage({
     chaptersBySubject[sid] = chapters.map((c) => ({ id: c.id, number: c.number, title: c.title }))
   }
 
-  const validSubject = ctx.subjects.some((s) => s.id === params.subject)
-  const initialSubjectId = validSubject && params.subject ? params.subject : ctx.subjects[0].id
+  const initialSubjectId = (await resolveDefaultSubjectId(ctx.subjects, params.subject)) ?? ctx.subjects[0].id
   const initialChapterId =
     params.chapter && chaptersBySubject[initialSubjectId]?.some((c) => c.id === params.chapter) ? params.chapter : null
 
