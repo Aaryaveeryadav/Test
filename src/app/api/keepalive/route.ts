@@ -33,7 +33,11 @@ export async function GET(req: NextRequest) {
     const matches = a.length === b.length && timingSafeEqual(a, b)
     if (!matches) return unauthorized()
   } else if (process.env.VERCEL_ENV === 'production') {
-    // Cron works without the secret, but the endpoint is then unauthenticated.
+    // Defence in depth: with no CRON_SECRET configured, only the platform
+    // scheduler (which marks its own invocations) may trigger the check —
+    // arbitrary external callers are rejected. Vercel's docs recommend
+    // setting CRON_SECRET; this header check is the fallback barrier.
+    if (!req.headers.get('x-vercel-cron')) return unauthorized()
     console.warn('keepalive: CRON_SECRET is not configured — set it in the Vercel project env to require cron authorization.')
   }
 

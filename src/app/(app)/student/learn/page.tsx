@@ -338,19 +338,27 @@ export default async function LearnPage({
                   <Badge tone={masteredCount === topicIds.length && topicIds.length > 0 ? 'green' : 'slate'}>
                     {masteredCount}/{topicIds.length} mastered
                   </Badge>
-                  <Link
-                    href={`/student/learn?subject=${subject.id}`}
-                    className="text-sm font-semibold text-rose-600 hover:underline"
-                  >
-                    Mixed test →
-                  </Link>
+                  {topicIds.length > 0 ? (
+                    <Link
+                      href={`/student/learn?subject=${subject.id}`}
+                      className="text-sm font-semibold text-rose-600 hover:underline"
+                    >
+                      Mixed test →
+                    </Link>
+                  ) : null}
                 </div>
               }
             >
               {subject.name}
             </CardTitle>
-            {chapters.length === 0 ? (
-              <p className="text-sm text-slate-500">No chapters yet for this subject.</p>
+            {topicIds.length === 0 ? (
+              <p className="text-sm text-slate-500">
+                Approved curriculum hasn&apos;t been added for this subject yet — chapters and topics appear here once
+                study material is reviewed and published.{' '}
+                <Link href="/student/syllabus" className="font-semibold text-rose-600 hover:underline">
+                  Syllabus →
+                </Link>
+              </p>
             ) : (
               <div className="space-y-2.5">
                 {chapters.map((c, chapterIndex) => {

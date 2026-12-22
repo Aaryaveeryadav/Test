@@ -35,6 +35,7 @@ export default async function SubjectPage({ params }: { params: Promise<{ subjec
     .limit(1000)
   const ladder = new Map(((ladderRows ?? []) as { topic_id: string; level: string; status: string }[]).map((r) => [r.topic_id, r]))
   const excludedCount = chapters.flatMap((c) => c.topics).filter((t) => overrides.get(t.id) === 'excluded').length
+  const activeTopics = chapters.flatMap((c) => c.topics).filter((t) => overrides.get(t.id) !== 'excluded').length
 
   return (
     <>
@@ -43,20 +44,34 @@ export default async function SubjectPage({ params }: { params: Promise<{ subjec
         <p className="mt-1 text-sm text-slate-500">
           {ctx.boardName} · Class {ctx.grade} · {ctx.academicYear}
         </p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Link href={`/student/tutor?subject=${subjectId}`} className="btn-primary">
-            Ask the tutor
-          </Link>
-          <Link href="/student/learn" className="btn-secondary">
-            Learn a topic
-          </Link>
-          <Link href={`/student/learn?subject=${subjectId}`} className="btn-secondary">
-            Subject mixed test
-          </Link>
-          <Link href={`/student/practice?subject=${subjectId}`} className="btn-secondary">
-            Practice questions
-          </Link>
-        </div>
+        {activeTopics > 0 ? (
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link href={`/student/tutor?subject=${subjectId}`} className="btn-primary">
+              Ask the tutor
+            </Link>
+            <Link href="/student/learn" className="btn-secondary">
+              Learn a topic
+            </Link>
+            <Link href={`/student/learn?subject=${subjectId}`} className="btn-secondary">
+              Subject mixed test
+            </Link>
+            <Link href={`/student/practice?subject=${subjectId}`} className="btn-secondary">
+              Practice questions
+            </Link>
+          </div>
+        ) : (
+          <div className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+            <p className="font-semibold">Approved curriculum hasn&apos;t been added for this subject yet.</p>
+            <p className="mt-1">
+              Lessons, level checks, practice and the tutor unlock once chapters and topics are reviewed and published
+              from approved study material.{' '}
+              <Link href="/student/syllabus" className="font-semibold underline">
+                See the syllabus page
+              </Link>{' '}
+              for what is published so far.
+            </p>
+          </div>
+        )}
       </PageHeader>
 
       {excludedCount > 0 ? (
@@ -67,7 +82,11 @@ export default async function SubjectPage({ params }: { params: Promise<{ subjec
       ) : null}
 
       {chapters.length === 0 ? (
-        <EmptyState title="No chapters yet" hint="The platform administrator has not added chapters for this subject." />
+        <EmptyState
+          title="No chapters yet"
+          hint="The platform administrator has not added chapters for this subject — approved study material must be reviewed and published first."
+          action={{ href: '/student/syllabus', label: 'Open the syllabus page' }}
+        />
       ) : (
         <div className="space-y-2.5">
           {chapters.map((c) => {

@@ -19,14 +19,30 @@ interface ProgressInfo {
 const LEVEL_STEPS = ['easy', 'medium', 'hard', 'mastered'] as const
 
 async function post(body: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const res = await fetch('/api/learning', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body)
-  })
-  const json = await res.json()
-  if (!res.ok) throw new Error(String(json?.error ?? 'Something went wrong.'))
-  return json as Record<string, unknown>
+  let res: Response
+  try {
+    res = await fetch('/api/learning', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body)
+    })
+  } catch {
+    throw new Error('Could not reach the tutor service — check your internet connection and try again.')
+  }
+  // A gateway/proxy kill page is not JSON — never let res.json() mask the real
+  // problem with a SyntaxError. Surface an actionable message instead.
+  let json: Record<string, unknown> | null = null
+  try {
+    json = (await res.json()) as Record<string, unknown>
+  } catch {
+    throw new Error(
+      res.status >= 500
+        ? 'The tutor service is busy or restarting — please try again in a few seconds.'
+        : 'Something went wrong. Please try again.'
+    )
+  }
+  if (!res.ok) throw new Error(String(json?.error ?? 'Something went wrong. Please try again.'))
+  return json
 }
 
 /**

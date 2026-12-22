@@ -59,6 +59,12 @@ export default async function PracticePage({
     chapterId ? notesQuery.eq('chapter_id', chapterId) : notesQuery
   ])
 
+  // Accurate guidance: what this subject can offer right now depends on both
+  // the approved topics (learning path / labelled AI practice) and the
+  // uploaded question pools (teacher practice questions, board PYQs).
+  const activeTopicCount = chapters.flatMap((c) => c.topics).filter((t) => overrides.get(t.id) !== 'excluded').length
+  const hasQuestions = (pyqs?.length ?? 0) + (notes?.length ?? 0) > 0
+
   return (
     <>
       <PageHeader title="Practice" subtitle="Previous-year questions and your teachers' practice questions">
@@ -95,11 +101,28 @@ export default async function PracticePage({
       </p>
 
       {(pyqs?.length ?? 0) === 0 && (notes?.length ?? 0) === 0 ? (
-        <EmptyState
-          title="No practice questions here yet"
-          hint="Your teachers and the platform administrator add previous-year questions and practice sets. Meanwhile, the learning path and level checks still work."
-          action={{ href: '/student/learn', label: 'Open the learning path' }}
-        />
+        activeTopicCount === 0 ? (
+          <EmptyState
+            title="No approved curriculum or practice questions for this subject yet"
+            hint="This subject has no published topics and no question bank, so there is nothing to practise here yet. Approved study material must be reviewed and published first — the syllabus page shows what exists so far."
+            action={{ href: '/student/syllabus', label: 'Open the syllabus page' }}
+          />
+        ) : (
+          <EmptyState
+            title="No practice questions here yet"
+            hint="Your teachers and the platform administrator add previous-year questions and practice sets. Meanwhile, the learning path and level checks work from the published topics."
+            action={{ href: '/student/learn', label: 'Open the learning path' }}
+          />
+        )
+      ) : null}
+      {!hasQuestions && activeTopicCount > 0 ? (
+        <p className="mb-4 text-sm text-slate-500">
+          No question bank for this subject yet — build a{' '}
+          <Link href={`/student/paper?subject=${subjectId}`} className="font-semibold text-rose-600 hover:underline">
+            labelled practice paper
+          </Link>{' '}
+          from the approved topics instead.
+        </p>
       ) : null}
 
       {notes && notes.length > 0 ? (

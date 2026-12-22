@@ -1,6 +1,7 @@
 import 'server-only'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { embedText } from '@/lib/ai/ollama'
+import { sanitizeChunkText } from '@/lib/text-clean'
 
 export interface RetrievedPassage {
   id: string
@@ -119,7 +120,14 @@ export async function retrievePassages(opts: {
     .slice(0, k)
 
   return {
-    passages: fused.map(({ row }, i) => ({ ...row, rank: i + 1 })),
+    passages: fused.map(({ row }, i) => ({
+      ...row,
+      // Read-time hygiene: strip PDF-extraction debris (bare "n" bullets,
+      // [Section: …] markers, escaped newlines) before any prompt, quiz or
+      // paper builder sees the text. See src/lib/text-clean.ts.
+      content: sanitizeChunkText(row.content),
+      rank: i + 1
+    })),
     semantic
   }
 }

@@ -159,7 +159,7 @@ export async function createPaper(_prev: ActionState, formData: FormData): Promi
           explanation: q.explanation || null,
           marks: null,
           chapterNumber: 99, // AI fill always sorts after approved questions
-          provenance: null
+          provenance: gen.offline ? 'built offline from your approved material' : null
         }
       })
     } catch (err) {
