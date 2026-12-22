@@ -1,0 +1,192 @@
+#!/usr/bin/env node
+/**
+ * Extract structured PYQ rows from indexed CBSE board question papers.
+ *
+ * Input : one JSON file per paper (see ingest/pyqs/set-31-1-1.json):
+ *         { document_id, title, year, set, pages: [{ p, t }] }
+ *         (English pages only — Hindi/Punjabi/Urdu pages are skipped by this
+ *          platform's English-only content rule.)
+ * Output: JSON rows matching the `pyqs` table (subject_id filled at insert
+ *         time by the operator), plus stats. Nothing is invented: question
+ *         text is verbatim from the indexed pages; marks come from the
+ *         paper's own section instructions; chapter mapping is a keyword
+ *         score against the chapter map (ingest/pyqs/chapter-map.json) and
+ *         unmapped questions are left with chapter_id null for review.
+ *
+ * Usage: node scripts/extract-pyqs.mjs ingest/pyqs/set-31-1-1.json [out.json]
+ */
+
+import { readFileSync, writeFileSync } from 'node:fs'
+
+const DEVANAGARI = /[\u0900-\u097F]/
+
+function cleanPage(t) {
+  return t
+    .split('\n')
+    .filter((l) => {
+      const s = l.trim()
+      if (!s) return false
+      if (s === '*ECNEICS*') return false // mirrored "SCIENCE" page header
+      if (/^\*\d+\/\d+(\/\d+)?\*\s*\d*\s*#\s*\[\s*P\.T\.O\.\s*\]$/.test(s)) return false // page footer
+      return true
+    })
+    .join('\n')
+}
+
+/** Parse "Section X – Questions No. N1 to N2 ... carries/carrying M marks" rules. */
+function parseSectionMarks(text) {
+  const marksByQ = {}
+  const re = /Section\s+([A-E])\s*[–—-]\s*Questions\s*(?:No\.?|number)?\s*(\d{1,2})\s*to\s*(\d{1,2})[\s\S]{0,220}?carr\w*\s*(\d{1,2})\s*marks?/g
+  for (const m of text.matchAll(re)) {
+    const [, , from, to, marks] = m
+    for (let q = Number(from); q <= Number(to); q++) marksByQ[q] = Number(marks)
+  }
+  return marksByQ
+}
+
+const AR_NOISE = [
+  /^For Questions number \d+ to \d+,? two statements/,
+  /^Assertion\s+\(A\)\s+and\s+the\s+other\s+labelled/,
+  /^answer\s+to\s+these\s+questions\s+from\s+the\s+codes/,
+  /^below\.$/,
+  /^\([A-D]\)\s+(?:Both\s+Assertion|Assertion\s+\(A\))/,
+  /^(?:the\s+)?correct\s+explanation\s+of\b/, // continuation of the A/R code legend lines
+  /^Questions\s+(?:no\.?|number)\s*\d+\s+to\s+\d+\s+are\b/, // "Questions no. 21 to 26 are Very Short Answer..."
+  /^The\s+following\s+questions\s+are\s+Source-based/, // Section E preamble
+  /^carefully\s+and\s+answer\s+the\s+questions\s+that\s+follow\.$/
+]
+
+function extractQuestions(text) {
+  const lines = text.split('\n')
+  const questions = [] // { no, lines[] }
+  let current = null
+  let sectionSeen = false
+  for (const raw of lines) {
+    const line = raw.replace(/[ \t]+/g, ' ').trim()
+    if (!line) continue
+    if (/^SECTION\s+[A-E]\b/.test(line)) {
+      sectionSeen = true
+      continue
+    }
+    if (AR_NOISE.some((re) => re.test(line))) continue
+    const qm = sectionSeen ? line.match(/^(\d{1,2})\.\s+(.*)$/) : null
+    if (qm) {
+      current = { no: Number(qm[1]), lines: [qm[2]] }
+      questions.push(current)
+    } else if (current) {
+      current.lines.push(line)
+    }
+    // lines before the first section/question are paper front matter — dropped
+  }
+  return questions
+}
+
+function finishQuestion(q) {
+  // Strip trailing printed marks digits ("function. 2", "? 1 1") but keep
+  // genuine values: after : or = ("2 : 1"), or after value words (pH, no., code).
+  const body = q.lines
+    .map((l) => l.replace(/(?:\s+\d{1,2})+$/, (m) => {
+      const before = l.slice(0, l.length - m.length).trimEnd()
+      if (/\d\s*[:=]$/.test(before)) return m // ratio/equation like "2 : 1"
+      if (/\b(?:ph|no|code|number|class|group|set)\.?$/i.test(before)) return m
+      return ''
+    }))
+    .join('\n')
+  const clean = body.replace(/\n{2,}/g, '\n').trim()
+  if (clean.length < 15) return null // figure-only fragments etc.
+  return clean
+}
+
+function main() {
+  const [inputPath, outputPath] = process.argv.slice(2)
+  if (!inputPath) {
+    console.error('Usage: node scripts/extract-pyqs.mjs <input.json> [out.json]')
+    process.exit(1)
+  }
+  const paper = JSON.parse(readFileSync(inputPath, 'utf8'))
+  const mapCfg = JSON.parse(readFileSync(new URL('../ingest/pyqs/chapter-map.json', import.meta.url), 'utf8'))
+
+  const englishPages = paper.pages.filter((p) => p.t && !DEVANAGARI.test(p.t))
+  const text = englishPages.map((p) => cleanPage(p.t)).join('\n')
+  const marksByQ = parseSectionMarks(text)
+  const questions = extractQuestions(text)
+
+  // Chapter mapping: weighted keyword hits (whole-word, case-insensitive,
+  // occurrences counted; auto plural variants). Generic words (see GENERIC)
+  // never make a chapter eligible on their own; a chapter needs at least one
+  // distinctive hit to win. Ties stay unmapped (chapter_id null).
+  const GENERIC = new Set(
+    ['reaction', 'reactions', 'equation', 'equations', 'current', 'circuit', 'circuits', 'metal', 'metals', 'acid', 'acids', 'base', 'bases', 'salt', 'salts', 'environment', 'waste', 'producer', 'producers', 'consumer', 'consumers', 'energy', 'gas', 'resistance', 'magnetic', 'electric', 'cell', 'cells', 'light', 'solution', 'solutions', 'compound', 'power', 'effect', 'effects', 'process', 'change', 'changes', 'formation', 'properties', 'property', 'state', 'reduction', 'oxidation', 'electrolysis', 'salt', 'food']
+  )
+  function* keywordForms(kw) {
+    yield kw
+    if (!kw.endsWith('s')) yield kw + 's'
+    if (kw.endsWith('y') && !kw.endsWith('ay') && !kw.endsWith('ey') && !kw.endsWith('oy')) yield kw.slice(0, -1) + 'ies'
+  }
+  function chapterScores(hay) {
+    const scored = []
+    for (const ch of mapCfg.chapters) {
+      let score = 0
+      let distinctive = false
+      for (const kw of ch.keywords) {
+        const weight = Math.max(2, kw.split(/\s+/).length)
+        const generic = GENERIC.has(kw)
+        for (const form of keywordForms(kw)) {
+          const re = new RegExp(`\\b${form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi')
+          const hits = hay.match(re)
+          if (hits) {
+            score += (generic ? 1 : weight) * hits.length
+            if (!generic) distinctive = true
+            break
+          }
+        }
+      }
+      if (distinctive && score > 0) scored.push({ number: ch.number, score })
+    }
+    return scored
+  }
+  const rows = []
+  let mapped = 0
+  for (const q of questions) {
+    const body = finishQuestion(q)
+    if (!body) continue
+    const marks = marksByQ[q.no] ?? null
+    const scored = chapterScores(body.toLowerCase()).sort((a, b) => b.score - a.score)
+    const top = scored[0]
+    const chapterNumber = top && (scored.length === 1 || top.score >= scored[1].score * 1.15) ? top.number : null
+    if (chapterNumber !== null) mapped++
+    rows.push({
+      document_id: paper.document_id,
+      paper_title: paper.title,
+      year: paper.year,
+      exam: `Board Exam (set ${paper.set})`,
+      question_no: `Q${q.no}`,
+      marks,
+      chapter_number: chapterNumber,
+      chapter_score: top?.score ?? 0,
+      runner_up_score: scored[1]?.score ?? 0,
+      question_text: body
+    })
+  }
+
+  const stats = {
+    paper: paper.title,
+    year: paper.year,
+    english_pages: englishPages.length,
+    questions_found: questions.length,
+    rows: rows.length,
+    chapter_mapped: mapped,
+    unmapped: rows.length - mapped,
+    per_chapter: rows.reduce((m, r) => {
+      if (r.chapter_number !== null) m[`ch${r.chapter_number}`] = (m[`ch${r.chapter_number}`] ?? 0) + 1
+      return m
+    }, {}),
+    unmapped_questions: rows.filter((r) => r.chapter_number === null).map((r) => r.question_no),
+    marks_total: rows.reduce((s, r) => s + (r.marks ?? 0), 0)
+  }
+  console.log(JSON.stringify(stats, null, 2))
+  const out = { stats, rows }
+  if (outputPath) writeFileSync(outputPath, JSON.stringify(out, null, 2))
+}
+
+main()
