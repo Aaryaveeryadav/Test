@@ -209,26 +209,58 @@ ${passageBlock}`
 
 /**
  * Deterministic fallback quiz: fill-in-the-blank MCQs built from approved
- * passages. Key terms (numbers, proper nouns, emphasised words) are blanked;
- * distractors come from other key terms in the same material.
+ * passages. Key terms (numbers with units, proper nouns, definition phrases)
+ * are blanked; distractors come from same-shape terms in the same material.
+ *
+ * Sentence and term filters keep junk out: PDF-extraction debris (bare "n"
+ * bullets, equation tags, glued heading numbers like "Equations1.1"), section
+ * labels ("QUESTIONS", "EXERCISES"), heading-glue runs ("What you have learnt"),
+ * and sentence-start function-word fragments ("That is") never become answers.
  */
+const CLOZE_STOP_STARTS = new Set([
+  'This', 'The', 'There', 'That', 'What', 'When', 'Where', 'Which', 'These', 'Those',
+  'Their', 'Because', 'It', 'Its', 'If', 'But', 'And', 'Or', 'So', 'Also', 'Then',
+  'Thus', 'Hence', 'However', 'Besides', 'Let', 'You', 'We', 'They', 'She', 'He',
+  'His', 'Her', 'First', 'Next', 'Now', 'Such', 'Each', 'Every', 'Both', 'Some',
+  'All', 'Any', 'More', 'Most', 'Many', 'One', 'Two', 'Three', 'Fig', 'Figure',
+  'Questions', 'Question', 'Exercise', 'Exercises', 'Notes', 'Chapter', 'Answer', 'Answers'
+])
+
+function clozeSentenceOk(s: string): boolean {
+  if (s.length < 50 || s.length > 240) return false
+  if (!/[.!?]$/.test(s)) return false // must read as a finished sentence
+  if (/\(\d+(\.\d+)*\)/.test(s)) return false // equation tags like (11.15)
+  if (/\b[A-Za-z]+\d/.test(s)) return false // glued heading numbers ("Equations1.1")
+  if (/\b(2024-25|2025-26|P\.T\.O\.)\b/.test(s)) return false // page stamps
+  // Heading glue: a declarative sentence that opens like a heading or a
+  // question banner (e.g. "What you have learnt A complete chemical equation
+  // represents…" — a summary heading glued to the next sentence by a lost
+  // newline). Questions ending in "?" are real sentences and stay.
+  if (/^(What|That|These|Those|Let)\b/.test(s) && !s.endsWith('?')) return false
+  return true
+}
+
+function clozeSentenceTerms(s: string): string[] {
+  const out: string[] = []
+  for (const m of s.matchAll(/\b(\d+(?:\.\d+)?\s?(?:%|km|kg|g|cm|mm|m|s|ms|J|W|V|A|N|°C|Hz|mol|L)?)\b/g)) {
+    if (m[1].trim().length >= 2) out.push(m[1].trim())
+  }
+  for (const m of s.matchAll(/\b([A-Z][a-z]+(?:\s+[a-z]+){0,2})\b/g)) {
+    const first = m[1].split(/\s+/)[0]
+    if (m[1].length > 3 && !CLOZE_STOP_STARTS.has(first)) out.push(m[1])
+  }
+  return out
+}
+
 function clozeQuizFromPassages(passages: RetrievedPassage[], count: number, defaultTopic: string | null): GeneratedQuestion[] {
   const terms = new Set<string>()
   const sentences: string[] = []
   for (const p of passages) {
     for (const rawSentence of p.content.split(/(?<=[.!?])\s+/)) {
       const s = rawSentence.trim().replace(/\s+/g, ' ')
-      if (s.length < 50 || s.length > 240) continue
+      if (!clozeSentenceOk(s)) continue
       sentences.push(s)
-      // Candidate key terms: numbers with units, capitalised multi-word names.
-      for (const m of s.matchAll(/\b(\d+(?:\.\d+)?\s?(?:%|km|kg|g|cm|mm|m|s|ms|J|W|V|A|N|°C|Hz|mol|L)?)\b/g)) {
-        terms.add(m[1].trim())
-      }
-      for (const m of s.matchAll(/\b([A-Z][a-z]+(?:\s+[a-z]+){0,2})\b/g)) {
-        if (m[1].length > 3 && !['This', 'The', 'There', 'When', 'Where', 'Which', 'These', 'Those', 'Their', 'Because'].includes(m[1])) {
-          terms.add(m[1])
-        }
-      }
+      for (const t of clozeSentenceTerms(s)) terms.add(t)
     }
   }
   const termList = [...terms].filter((t) => t.length >= 3)
@@ -237,17 +269,29 @@ function clozeQuizFromPassages(passages: RetrievedPassage[], count: number, defa
   for (const s of sentences) {
     if (out.length >= count) break
     if (usedSentences.has(s)) continue
-    const candidates = [...s.matchAll(/\b(\d+(?:\.\d+)?\s?(?:%|km|kg|g|cm|mm|m|s|ms|J|W|V|A|N|°C|Hz|mol|L)?)\b|\b([A-Z][a-z]+(?:\s+[a-z]+){0,2})\b/g)]
-      .map((m) => m[1] ?? m[2])
-      .filter((t): t is string => Boolean(t) && t.length >= 3 && !['This', 'The', 'There', 'When', 'Where', 'Which', 'These', 'Those', 'Their', 'Because'].includes(t))
-    const answer = candidates[0]
+    const candidates = clozeSentenceTerms(s)
+    if (candidates.length === 0) continue
+    // Prefer a term that sits mid-sentence: the blanked sentence then still
+    // reads as a sensible question ("Water freezes at 0 °C" → "Water freezes
+    // at ______"). Sentence-start terms are the last resort.
+    const answer = candidates.find((t) => s.indexOf(t) > 0) ?? candidates[0]
     if (!answer) continue
-    const distractors = termList.filter((t) => t !== answer).slice(0, 40)
-    if (distractors.length < 3) continue
-    const picks = [distractors[Math.floor(Math.random() * distractors.length)], distractors[Math.floor(Math.random() * distractors.length)], distractors[Math.floor(Math.random() * distractors.length)]]
-    const unique = [...new Set(picks)].slice(0, 3)
-    if (unique.length < 3) continue
-    const options = [answer, ...unique]
+    // Distractors: prefer same word-count terms (grammatically plausible),
+    // then any other term from the same material.
+    const answerWords = answer.split(/\s+/).length
+    const pool = termList.filter((t) => t !== answer)
+    const sameShape = pool.filter((t) => t.split(/\s+/).length === answerWords)
+    const rest = pool.filter((t) => !sameShape.includes(t))
+    const orderedPool = [...sameShape, ...rest]
+    if (orderedPool.length < 3) continue
+    const picks: string[] = []
+    while (picks.length < 3 && orderedPool.length > 0) {
+      const idx = Math.floor(Math.random() * orderedPool.length)
+      const t = orderedPool.splice(idx, 1)[0]
+      if (!picks.includes(t)) picks.push(t)
+    }
+    if (picks.length < 3) continue
+    const options = [answer, ...picks]
     // deterministic shuffle by hash so options are not always first
     const seed = [...s].reduce((a, c) => a + c.charCodeAt(0), 0)
     const ordered = options.map((o, i) => ({ o, k: (seed * (i + 3)) % 97 })).sort((a, b) => a.k - b.k).map((x) => x.o)

@@ -4,7 +4,7 @@
   "private": true,
   "description": "Secure, multi-school study platform for Class 10 & 12 with grounded local-model AI tutoring (RAG over approved material).",
   "engines": {
-    "node": ">=20"
+    "node": ">=20.9.0"
   },
   "scripts": {
     "dev": "next dev -H 0.0.0.0 -p 3000",
@@ -22,14 +22,14 @@
     "@supabase/ssr": "^0.7.0",
     "@supabase/supabase-js": "^2.58.0",
     "lucide-react": "^0.475.0",
-    "next": "^15.5.0",
+    "next": "^16.5.3",
     "pdf-parse": "^1.1.1",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
     "server-only": "^0.0.1",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

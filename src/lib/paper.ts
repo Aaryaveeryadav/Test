@@ -161,7 +161,9 @@ export const PAPER_DISCLAIMER =
 export function paperQualityLabel(q: { sourceType: PaperSourceType; provenance: string | null }): string {
   if (q.sourceType === 'pyq') return q.provenance ? `Board question · ${q.provenance}` : 'Board question'
   if (q.sourceType === 'teacher_question') return 'Teacher practice question'
-  return 'AI-generated practice'
+  // Honest provenance for machine-generated practice: when the local model was
+  // unreachable, the fill was built offline from approved material instead.
+  return q.provenance ? `AI-generated practice · ${q.provenance}` : 'AI-generated practice'
 }
 
 export function answerKeyLabel(status: AnswerKeyStatus): string | null {

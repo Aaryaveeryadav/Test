@@ -164,13 +164,18 @@ export default async function StudentDashboard() {
   })
   const openMistakes = (mistakes ?? []).filter((m) => !m.resolved).length
 
+  // Only subjects that actually have active (non-excluded) topics are
+  // learnable — recommendations and quick links never point at a subject the
+  // approved curriculum hasn't been added for yet.
+  const learnableSubjectIds = new Set(topics.map((t) => t.subjectId))
+  const learnableSubjects = ctx.subjects.filter((s) => learnableSubjectIds.has(s.id))
   const attempted = ctx.subjects
     .map((s) => ({ subject: s, pct: subjectProgress(attemptsBySubject.get(s.id) ?? []) }))
-    .filter((x) => x.pct !== null && (attemptsBySubject.get(x.subject.id) ?? []).length > 0)
+    .filter((x) => x.pct !== null && (attemptsBySubject.get(x.subject.id) ?? []).length > 0 && learnableSubjectIds.has(x.subject.id))
   const focus =
     attempted.length > 0
       ? attempted.reduce((min, x) => ((x.pct ?? 100) < (min.pct ?? 100) ? x : min), attempted[0]).subject
-      : (ctx.subjects[0] ?? null)
+      : (learnableSubjects[0] ?? null)
 
   return (
     <>
@@ -211,7 +216,11 @@ export default async function StudentDashboard() {
           </div>
         ) : (
           <p className="mt-3 text-sm text-stone-500">
-            No topics are available yet — your subjects appear here as soon as the curriculum is set up.
+            No topics are available yet — your subjects appear here as soon as the curriculum is set up.{' '}
+            <Link href="/student/syllabus" className="font-semibold text-rose-600 hover:underline">
+              Check the syllabus page
+            </Link>{' '}
+            to see what has been published so far.
           </p>
         )}
 
@@ -353,6 +362,7 @@ export default async function StudentDashboard() {
                 const masteredHere = topics.filter((t) => t.subjectId === s.id && progressMap.get(t.id)?.status === 'mastered').length
                 const totalHere = topics.filter((t) => t.subjectId === s.id).length
                 const pct = totalHere > 0 ? Math.round((masteredHere / totalHere) * 100) : null
+                const hasTopics = totalHere > 0
                 return (
                   <li key={s.id} className="rounded-2xl border border-stone-200/80 p-3">
                     <div className="flex items-center justify-between gap-2">
@@ -367,23 +377,33 @@ export default async function StudentDashboard() {
                     <div className="mt-2">
                       <ProgressBar pct={pct} />
                     </div>
-                    <div className="mt-2 flex flex-wrap gap-3 text-xs">
-                      <span className="text-stone-400">
-                        {masteredHere}/{totalHere} topics mastered
-                      </span>
-                      <Link href={`/student/learn?subject=${s.id}`} className="font-medium text-rose-600 hover:underline">
-                        Learn
-                      </Link>
-                      <Link href={`/student/tutor?subject=${s.id}`} className="font-medium text-rose-600 hover:underline">
-                        Ask tutor
-                      </Link>
-                      <Link
-                        href={`/student/practice?subject=${s.id}`}
-                        className="font-medium text-rose-600 hover:underline"
-                      >
-                        Practice
-                      </Link>
-                    </div>
+                    {hasTopics ? (
+                      <div className="mt-2 flex flex-wrap gap-3 text-xs">
+                        <span className="text-stone-400">
+                          {masteredHere}/{totalHere} topics mastered
+                        </span>
+                        <Link href={`/student/learn?subject=${s.id}`} className="font-medium text-rose-600 hover:underline">
+                          Learn
+                        </Link>
+                        <Link href={`/student/tutor?subject=${s.id}`} className="font-medium text-rose-600 hover:underline">
+                          Ask tutor
+                        </Link>
+                        <Link
+                          href={`/student/practice?subject=${s.id}`}
+                          className="font-medium text-rose-600 hover:underline"
+                        >
+                          Practice
+                        </Link>
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-xs text-stone-400">
+                        Approved curriculum hasn&apos;t been added for this subject yet — lessons, practice and the tutor
+                        unlock once material is reviewed and published.{' '}
+                        <Link href="/student/syllabus" className="font-semibold text-rose-600 hover:underline">
+                          Syllabus →
+                        </Link>
+                      </p>
+                    )}
                   </li>
                 )
               })}

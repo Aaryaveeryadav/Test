@@ -71,7 +71,7 @@ export function PaperRunner({
         <span className="flex items-center gap-2">
           <Clock className="h-4 w-4" aria-hidden="true" />
           Time left: <span className="tabular-nums text-base">{mm}:{ss}</span>
-          <span className="text-xs font-medium text-stone-400">· auto-submits at 0</span>
+          <span className="text-xs font-medium text-stone-400">· auto-submits at 00:00</span>
         </span>
         <span className="text-xs font-medium text-stone-500">
           {answered}/{questions.length} answered

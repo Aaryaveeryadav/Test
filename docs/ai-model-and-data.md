@@ -60,3 +60,66 @@ Notes:
 3. ☐ Add PYQs (or load the demo set) so chunk + answer-store material exists.
 4. ☐ Run `scripts/build-answer-store.mjs` on the GPU box for instant answers.
 5. ☐ Ask the tutor a question that's in the uploaded chapter → confirm citations + Approaches 1–4 + figure.
+
+## E. Runbook: the tutor shows "offline" because the tunnel expired
+
+`OLLAMA_BASE_URL` is a deployment environment value, not code. Free tunnels
+(ngrok/cloudflared) rotate their URL every restart — when the stored URL dies,
+every model call fails with the offline error and the health pill turns red.
+This is an environment fix, never a code fix.
+
+Exact configuration to update (Vercel → project → Settings → Environment
+Variables, then redeploy so serverless functions pick the new values):
+
+1. `OLLAMA_BASE_URL` — the NEW tunnel URL, e.g. `https://YOUR-NEW-TUNNEL.ngrok-free.dev`
+   (get it from the freshly started tunnel on the GPU machine; never guess or
+   reuse a stale one).
+2. `OLLAMA_BASIC_AUTH` — only if the tunnel enforces basic auth. Must match the
+   tunnel's own credentials exactly, format `user:password`. Leave empty for
+   tunnels without basic auth.
+
+Start the tunnel with placeholders matching those values, e.g.:
+
+```
+ngrok http 11434 --host-header="localhost:11434" --basic-auth="USER:PASSWORD" --url=https://YOUR-STATIC-URL.ngrok-free.dev
+```
+
+(ngrok's free static domain keeps the URL stable across restarts — configure
+one in the ngrok dashboard so this runbook stops being needed.)
+
+Verify, in order:
+
+1. On the GPU box: `curl http://localhost:11434/api/tags` → Ollama itself is up.
+2. Through the public tunnel: `curl https://YOUR-NEW-TUNNEL/api/tags` (with the
+   same basic-auth the app sends) → the tunnel forwards.
+3. In the app: open `/api/model-health` signed in → `ok: true` and the models
+   list shows the chat + embed models; the tutor pill turns green.
+
+Never paste real credentials or tunnel URLs into the repository, chat logs or
+issues — they belong in the Vercel environment only.
+
+## F. Help widget (ElevenLabs) configuration
+
+The floating help companion (`src/components/help-agent.tsx`) is the
+ElevenLabs Conversational AI widget — a separate navigation/how-to helper, NOT
+part of the tutor answer pipeline (answers stay local-Ollama-only).
+
+If the widget fails to load or its config request errors, check in this order:
+
+1. `NEXT_PUBLIC_ELEVENLABS_AGENT_ID` is set in the Vercel environment.
+   `NEXT_PUBLIC_` values are inlined at BUILD time — after changing it you must
+   trigger a rebuild, not just a redeploy.
+2. The agent ID exists and is published in the ElevenLabs dashboard
+   (Conversational AI → your agent). A deleted or unpublished agent fails the
+   widget's config request.
+3. **Allowed domains**: the agent's security settings must allow the site's
+   origin — production `sahayak-study.vercel.app` (and `localhost:3000` for
+   development). A domain mismatch makes the config request fail even with a
+   valid agent ID.
+4. Content-Security-Policy: `next.config.mjs` already allows
+   `https://unpkg.com` (script), `api.elevenlabs.io` (connect/frame/media) —
+   if the widget error mentions CSP, verify those entries are still present.
+
+The app hides the widget entirely when the agent ID env is unset, and mounts
+it only after the custom element is defined — so a missing env degrades to
+"no help widget", never a broken page.
