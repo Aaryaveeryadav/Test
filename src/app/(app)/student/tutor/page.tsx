@@ -1,7 +1,7 @@
 import { requireRole } from '@/lib/auth'
 import { getStudentContext, getSubjectChapters } from '@/lib/data'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { resolveDefaultSubjectId } from '@/lib/subject-scope'
+import { resolveDefaultSubjectId } from '@/lib/subject-scope-server'
 import { TutorChat } from '@/components/tutor-chat'
 import { EmptyState, PageHeader } from '@/components/ui'
 import type { ChatListItem } from '@/lib/types'
