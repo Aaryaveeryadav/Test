@@ -113,11 +113,19 @@ export function TutorChat({
       { id: tempId, chat_id: chatId ?? '', role: 'user', content: question, mode: null, answer_case: null, label: null, concept: null, citations: null, diagram: null, needs_followup: null, flag_status: 'none', created_at: now }
     ])
     try {
-      const res = await fetch('/api/tutor', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ chat_id: chatId, subject_id: subjectId, chapter_id: chapterId, message: question })
-      })
+      const controller = new AbortController()
+      const abortTimer = setTimeout(() => controller.abort(), 115_000)
+      let res: Response
+      try {
+        res = await fetch('/api/tutor', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ chat_id: chatId, subject_id: subjectId, chapter_id: chapterId, message: question }),
+          signal: controller.signal
+        })
+      } finally {
+        clearTimeout(abortTimer)
+      }
       const json = await res.json()
       if (!res.ok) {
         setMessages((m) => m.filter((x) => x.id !== tempId))
@@ -128,10 +136,15 @@ export function TutorChat({
       }
       setChatId(json.chat_id)
       setMessages((m) => [...m, { ...(json.assistant as ChatMessageRow), from_store: Boolean(json.from_store) }])
-    } catch {
+    } catch (e) {
       setMessages((m) => m.filter((x) => x.id !== tempId))
       setInput(question)
-      setError('Network problem. Please check your connection and try again.')
+      const aborted = (e as { name?: string } | null)?.name === 'AbortError'
+      setError(
+        aborted
+          ? 'The local model took too long for this question (over about two minutes) and the attempt was stopped. Press Send to try again — once the model is warm, answers are much faster. Shorter, single-topic questions also help.'
+          : 'Could not reach the tutor service. Check your internet connection and press Send to try again. The first answer after a break can take a minute or two while the model loads — that is normal on the local GPU.'
+      )
     } finally {
       setSending(false)
     }
@@ -284,7 +297,8 @@ export function TutorChat({
           {sending ? (
             <div className="flex items-center gap-2 text-sm text-slate-500">
               <Loader2 className="h-4 w-4 animate-spin" />
-              Working out four approaches and a figure with the local model — this can take up to a minute…
+              Working out four approaches and a figure with the local model — the first answer after a break can take a
+              minute or two while the model loads; later answers are faster.
             </div>
           ) : null}
           {error ? (

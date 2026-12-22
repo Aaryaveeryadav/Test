@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   description:
     'Multi-school study platform for Class 10 & 12: grounded AI tutor over approved material, practice, assignments and progress — with a local AI model only.',
   manifest: '/manifest.webmanifest',
-  icons: { icon: '/icon.svg' }
+  icons: { icon: '/icon.svg', apple: '/apple-touch-icon.png' }
 }
 
 export const viewport: Viewport = {

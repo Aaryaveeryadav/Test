@@ -8,11 +8,11 @@
  *  - /api/*: never cached. Tutor answers and data must come from the server.
  *  - POST requests: never intercepted.
  */
-const VERSION = 'kritin-sahayak-v1'
+const VERSION = 'kritin-sahayak-v2'
 const STATIC_CACHE = `${VERSION}-static`
 const PAGE_CACHE = `${VERSION}-pages`
 const OFFLINE_URL = '/offline.html'
-const PRECACHE = [OFFLINE_URL, '/icon.svg', '/manifest.webmanifest']
+const PRECACHE = [OFFLINE_URL, '/icon.svg', '/icon-192.png', '/icon-512.png', '/icon-512-maskable.png', '/apple-touch-icon.png', '/manifest.webmanifest']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -37,7 +37,7 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/')) return // live data only, never cached
 
   // Static assets: cache-first with background refresh.
-  if (url.pathname.startsWith('/_next/static') || url.pathname === '/icon.svg') {
+  if (url.pathname.startsWith('/_next/static') || url.pathname === '/icon.svg' || url.pathname.startsWith('/icon-') || url.pathname === '/apple-touch-icon.png') {
     event.respondWith(
       caches.open(STATIC_CACHE).then(async (cache) => {
         const hit = await cache.match(req)
