@@ -105,6 +105,7 @@ function main() {
   }
   const paper = JSON.parse(readFileSync(inputPath, 'utf8'))
   const mapCfg = JSON.parse(readFileSync(new URL('../ingest/pyqs/chapter-map.json', import.meta.url), 'utf8'))
+  const flagCfg = JSON.parse(readFileSync(new URL('../ingest/pyqs/flag-patterns.json', import.meta.url), 'utf8'))
 
   const englishPages = paper.pages.filter((p) => p.t && !DEVANAGARI.test(p.t))
   const text = englishPages.map((p) => cleanPage(p.t)).join('\n')
@@ -155,6 +156,17 @@ function main() {
     const top = scored[0]
     const chapterNumber = top && (scored.length === 1 || top.score >= scored[1].score * 1.15) ? top.number : null
     if (chapterNumber !== null) mapped++
+    // Auto-flag from shared patterns (first match wins) so downstream stages
+    // (review renderer, insert archive rule) agree on per-question caveats.
+    let flag = null
+    let flagNote = null
+    for (const pat of flagCfg.patterns) {
+      if (new RegExp(pat.match).test(body)) {
+        flag = pat.kind
+        flagNote = pat.note
+        break
+      }
+    }
     rows.push({
       document_id: paper.document_id,
       paper_title: paper.title,
@@ -165,6 +177,8 @@ function main() {
       chapter_number: chapterNumber,
       chapter_score: top?.score ?? 0,
       runner_up_score: scored[1]?.score ?? 0,
+      flag,
+      flag_note: flagNote,
       question_text: body
     })
   }

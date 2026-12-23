@@ -52,7 +52,7 @@ Keyword-scored against the 13 canonical chapters (`ingest/pyqs/chapter-map.json`
 - **Q12** (✖ figure): the glucose-breakdown pathway diagram (sites a and b) is not in the indexed text
 - **Q22** (✖ figure-part): alternative (a) needs the printed circuit diagrams (not in indexed text); the OR alternative is complete text
 - **Q24** (ℹ note): internal choice: alternatives kept inline in one row, as printed
-- **Q27** (✖ figure): text is garbled at the source scan (formula/table region lost) — review against the original PDF before use
+- **Q27** (✖ figure): text is garbled at the source scan (formula/table region lost) — excluded from student flows
 - **Q28** (✖ figure): the circuit diagram (resistor values) is not in the indexed text
 - **Q30** (ℹ note): internal choice: alternatives kept inline in one row, as printed
 - **Q32** (⚠ minor): subscripts lost by OCR (e.g. Al₂O₃ → "Al O ", H₂SO₄ → "H SO ", F₁ → "F generation")
@@ -364,7 +364,7 @@ What happens when : (write balanced chemical equation)
 ```
 
 ### Q27 · Section C · 3 marks · Ch 11 — Electricity
-> ✖ figure: text is garbled at the source scan (formula/table region lost) — review against the original PDF before use
+> ✖ figure: text is garbled at the source scan (formula/table region lost) — excluded from student flows
 
 
 ```

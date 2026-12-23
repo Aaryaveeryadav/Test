@@ -36,6 +36,8 @@
       "chapter_number": 3,
       "chapter_score": 2,
       "runner_up_score": 0,
+      "flag": "figure",
+      "flag_note": "the printed options are diagrams — not present in the indexed text, question is unusable without the figure",
       "question_text": "The formation of magnesium oxide is correctly shown in option :"
     },
     {
@@ -48,6 +50,8 @@
       "chapter_number": 3,
       "chapter_score": 12,
       "runner_up_score": 0,
+      "flag": null,
+      "flag_note": null,
       "question_text": "The metals obtained from their molten chlorides by the process of\nelectrolytic reduction are :\n(A) Gold and silver\n(B) Calcium and magnesium\n(C) Aluminium and silver\n(D) Sodium and iron"
     },
     {
@@ -60,6 +64,8 @@
       "chapter_number": 2,
       "chapter_score": 7,
       "runner_up_score": 0,
+      "flag": "minor",
+      "flag_note": "chemical formula subscripts lost by OCR in the options",
       "question_text": "In one formula unit of salt ‘X’, seven molecules of water of crystallisation\nare present. The salt ‘X’ is :\n(A) CuSO (B) Na CO\n(C) FeSO (D) CaSO"
     },
     {
@@ -72,6 +78,8 @@
       "chapter_number": 3,
       "chapter_score": 11,
       "runner_up_score": 0,
+      "flag": null,
+      "flag_note": null,
       "question_text": "Reaction between two elements A and B, forms a compound C. A loses\nelectrons and B gains electrons. Which one of the following properties\nwill not be shown by compound C ?\n(A) It has high melting point.\n(B) It is highly soluble in water.\n(C) It has weak electrostatic forces of attraction between its oppositely\ncharged ions.\n(D) It conducts electricity in its molten state or aqueous solution."
     },
     {
@@ -84,6 +92,8 @@
       "chapter_number": 1,
       "chapter_score": 5,
       "runner_up_score": 0,
+      "flag": null,
+      "flag_note": null,
       "question_text": "Electrolysis of water is a decomposition reaction. The mass ratio\n(M : M ) of hydrogen and oxygen gases liberated at the electrodes\nduring electrolysis of water is :\n(A) 8 : 1 (B) 2 : 1\n(C) 1 : 2 (D) 1 : 8"
     },
     {
@@ -96,6 +106,8 @@
       "chapter_number": 2,
       "chapter_score": 13,
       "runner_up_score": 8,
+      "flag": null,
+      "flag_note": null,
       "question_text": "Consider the following reactions :\n(i) Dilute hydrochloric acid reacts with sodium hydroxide.\n(ii) Magnesium oxide reacts with dilute hydrochloric acid.\n(iii) Carbon dioxide reacts with sodium hydroxide.\nIt is found that in each case :\n(A) Salt and water is formed.\n(B) Neutral salts are formed.\n(C) Hydrogen gas is formed.\n(D) Acidic salts are formed."
     },
     {
@@ -108,6 +120,8 @@
       "chapter_number": 3,
       "chapter_score": 4,
       "runner_up_score": 0,
+      "flag": "minor",
+      "flag_note": "subscripts lost by OCR (e.g. Al₂O₃ → \"Al O \", H₂SO₄ → \"H SO \", F₁ → \"F generation\")",
       "question_text": "The products formed when Aluminium and Magnesium are burnt in the\npresence of air respectively are :\n(A) Al O and MgO (B) Al O and MgO\n(C) Al O and MgO (D) Al O and MgO"
     },
     {
@@ -120,6 +134,8 @@
       "chapter_number": 6,
       "chapter_score": 16,
       "runner_up_score": 0,
+      "flag": null,
+      "flag_note": null,
       "question_text": "The plant hormone whose concentration stimulates the cells to grow\nlonger on the side of the shoot which is away from light is :\n(A) Cytokinins\n(B) Gibberellins\n(C) Adrenaline\n(D) Auxins"
     },
     {
@@ -132,6 +148,8 @@
       "chapter_number": 5,
       "chapter_score": 2,
       "runner_up_score": 0,
+      "flag": null,
+      "flag_note": null,
       "question_text": "Secretion of less saliva in mouth will effect the conversion of :\n(A) proteins into amino acids\n(B) fats into fatty acids and glycerol\n(C) starch into simple sugars\n(D) sugars into alcohol"
     },
     {
@@ -144,6 +162,8 @@
       "chapter_number": 8,
       "chapter_score": 14,
       "runner_up_score": 0,
+      "flag": "minor",
+      "flag_note": "subscripts lost by OCR (e.g. Al₂O₃ → \"Al O \", H₂SO₄ → \"H SO \", F₁ → \"F generation\")",
       "question_text": "If pea plants with round and green seeds (RRyy) are crossed with pea\nplants having wrinkled and yellow seeds (rrYY), the seeds developed by\nthe plants of F generation will be :\n(A) 50% round and green (B) 75% wrinkled and green\n(C) 100% round and yellow (D) 75% wrinkled and yellow"
     },
     {
@@ -156,6 +176,8 @@
       "chapter_number": 7,
       "chapter_score": 20,
       "runner_up_score": 0,
+      "flag": null,
+      "flag_note": null,
       "question_text": "The correct/true statement(s) for a bisexual flower is/are :\n(i) They possess both stamen and pistil.\n(ii) They possess either stamen or pistil.\n(iii) They exhibit either self-pollination or cross-pollination.\n(iv) They cannot produce fruits on their own.\n(A) (i) only (B) (iv) only\n(C) (i) and (iii) (D) (i) and (iv)"
     },
     {
@@ -168,6 +190,8 @@
       "chapter_number": 5,
       "chapter_score": 23,
       "runner_up_score": 2,
+      "flag": "figure",
+      "flag_note": "the glucose-breakdown pathway diagram (sites a and b) is not in the indexed text",
       "question_text": "The breakdown of glucose has taken the following pathway :\nThe sites ‘a’ and ‘b’ respectively are :\n(A) Mitochondria and Oxygen deficient muscle cells\n(B) Cytoplasm and Oxygen rich muscle cells\n(C) Cytoplasm and Yeast cells\n(D) Cytoplasm and Oxygen deficient muscle cells"
     },
     {
@@ -180,6 +204,8 @@
       "chapter_number": 10,
       "chapter_score": 2,
       "runner_up_score": 0,
+      "flag": null,
+      "flag_note": null,
       "question_text": "The white light entering a glass prism, gets split into its constituent\ncolours. It is observed that :\n(A) Red light deviates the most.\n(B) Violet light deviates the least.\n(C) Yellow light deviates more than the blue light.\n(D) Green light deviates more than the orange light."
     },
     {
@@ -192,6 +218,8 @@
       "chapter_number": 9,
       "chapter_score": 14,
       "runner_up_score": 0,
+      "flag": null,
+      "flag_note": null,
       "question_text": "Mirror ‘X’ is used to concentrate sunlight in solar furnace and Mirror ‘Y’\nis fitted on the side of the vehicle to see the traffic behind the driver.\nWhich of the following statements are true for the two mirrors ?\n(i) The image formed by mirror ‘X’ is real, diminished and at its focus.\n(ii) The image formed by mirror ‘Y’ is virtual, diminished and erect.\n(iii) The image formed by mirror ‘X’ is virtual, diminished and erect.\n(iv) The image formed by mirror ‘Y’ is real, diminished and at its focus.\n(A) (i) and (ii) (B) (ii) and (iii)\n(C) (iii) and (iv) (D) (i) and (iv)"
     },
     {
@@ -204,6 +232,8 @@
       "chapter_number": 13,
       "chapter_score": 2,
       "runner_up_score": 0,
+      "flag": null,
+      "flag_note": null,
       "question_text": "The percentage of solar energy which is not converted into food energy by\nthe leaves of green plants in a terrestrial ecosystem is about :\n(A) 1% (B) 10%\n(C) 90% (D) 99%"
     },
     {
@@ -216,6 +246,8 @@
       "chapter_number": 13,
       "chapter_score": 2,
       "runner_up_score": 0,
+      "flag": null,
+      "flag_note": null,
       "question_text": "Which of the following groups do not constitute a food chain ?\n(i) Wolf, rabbit, grass, lion\n(ii) Plankton, man, grasshopper, fish\n(iii) Hawk, grass, snake, grasshopper, frog\n(iv) Grass, snake, wolf, tiger\n(A) (i) and (iv) (B) (i) and (iii)\n(C) (ii) and (iii) (D) (ii) and (iv)"
     },
     {
@@ -228,6 +260,8 @@
       "chapter_number": 8,
       "chapter_score": 4,
       "runner_up_score": 0,
+      "flag": null,
+      "flag_note": null,
       "question_text": "Assertion (A) : A human child bears all the basic features of human\nbeings.\nReason (R) : It looks exactly like its parents, showing very little\nvariations."
     },
     {
@@ -240,6 +274,8 @@
       "chapter_number": 13,
       "chapter_score": 4,
       "runner_up_score": 0,
+      "flag": null,
+      "flag_note": null,
       "question_text": "Assertion (A) : The amount of ozone in the atmosphere began to drop\nsharply in the 1980s.\nReason (R) : The oxygen atoms combine with molecular oxygen to form\nozone."
     },
     {
@@ -252,6 +288,8 @@
       "chapter_number": 1,
       "chapter_score": 10,
       "runner_up_score": 0,
+      "flag": null,
+      "flag_note": null,
       "question_text": "Assertion (A) : Decomposition reactions are generally endothermic\nreactions.\nReason (R) : Decomposition of organic matter into compost is an\nexothermic process."
     },
     {
@@ -264,6 +302,8 @@
       "chapter_number": 12,
       "chapter_score": 12,
       "runner_up_score": 0,
+      "flag": null,
+      "flag_note": null,
       "question_text": "Assertion (A) : No two magnetic field lines are found to cross each other.\nReason (R) : The compass needle cannot point towards two directions\nat the point of intersection of two magnetic field lines."
     },
     {
@@ -276,6 +316,8 @@
       "chapter_number": 13,
       "chapter_score": 3,
       "runner_up_score": 0,
+      "flag": null,
+      "flag_note": null,
       "question_text": "‘‘Excessive use of chemicals and pesticides in agriculture adversely effect\nthe environment.’’ Justify this statement."
     },
     {
@@ -288,6 +330,8 @@
       "chapter_number": 11,
       "chapter_score": 5,
       "runner_up_score": 0,
+      "flag": "figure-part",
+      "flag_note": "alternative (a) needs the printed circuit diagrams (not in indexed text); the OR alternative is complete text",
       "question_text": "(a) Consider the following circuits :\nIn which circuit will the power dissipated in the circuit be\n(I) minimum (II) maximum ? Justify your answer.\nOR\n(b) Two lamps, rated 100 W; 220 V and 60 W; 220 V are connected in\nparallel to electric main supply of 220 V. Find the current drawn\nby the two lamps from the supply."
     },
     {
@@ -300,6 +344,8 @@
       "chapter_number": 9,
       "chapter_score": 10,
       "runner_up_score": 0,
+      "flag": null,
+      "flag_note": null,
       "question_text": "An object is placed at a distance of 30 cm in front of a concave mirror of\nfocal length 20 cm. Use mirror formula to determine the position of the\nimage formed in this case."
     },
     {
@@ -312,6 +358,8 @@
       "chapter_number": 5,
       "chapter_score": 10,
       "runner_up_score": 0,
+      "flag": "note",
+      "flag_note": "internal choice: alternatives kept inline in one row, as printed",
       "question_text": "(a) Besides minimising the loss of blood, why is it essential to plug any\nleak in a blood vessel ? Name the component of blood which helps\nin this process and state how this component perform this\nfunction.\nOR\n(b) (i) The transport system in plants is relatively slower than in\nanimals. Give reasons.\n(ii) State the role of phloem in the transport of materials in\nplants."
     },
     {
@@ -324,6 +372,8 @@
       "chapter_number": 7,
       "chapter_score": 4,
       "runner_up_score": 0,
+      "flag": null,
+      "flag_note": null,
       "question_text": "Draw labelled diagrams to show different stages of budding in Hydra."
     },
     {
@@ -336,6 +386,8 @@
       "chapter_number": 1,
       "chapter_score": 5,
       "runner_up_score": 0,
+      "flag": null,
+      "flag_note": null,
       "question_text": "What happens when : (write balanced chemical equation)\n(a) Lead nitrate is thermally decomposed,\n(b) Natural gas burns in oxygen (or air) ?"
     },
     {
@@ -348,6 +400,8 @@
       "chapter_number": 11,
       "chapter_score": 3,
       "runner_up_score": 0,
+      "flag": "figure",
+      "flag_note": "text is garbled at the source scan (formula/table region lost) — excluded from student flows",
       "question_text": "(a) Define one ampere.\n(b) The resistance of a wire of 0·01 cm radius is 14 . If the resistivity\nwire. (Given = )"
     },
     {
@@ -360,6 +414,8 @@
       "chapter_number": 11,
       "chapter_score": 12,
       "runner_up_score": 0,
+      "flag": "figure",
+      "flag_note": "the circuit diagram (resistor values) is not in the indexed text",
       "question_text": "Consider the following electric circuit :\nCalculate the values of the following :\n(a) The total resistance of the circuit\n(b) The total current drawn from the source\n(c) Potential difference across the parallel combination of 10 and\n15 resistors"
     },
     {
@@ -372,6 +428,8 @@
       "chapter_number": 9,
       "chapter_score": 12,
       "runner_up_score": 0,
+      "flag": null,
+      "flag_note": null,
       "question_text": "Draw ray diagrams to show the nature, position and relative size of the\nimage formed by a convex mirror when the object is placed (i) at infinity\nand (ii) between infinity and pole P of the mirror."
     },
     {
@@ -384,6 +442,8 @@
       "chapter_number": 3,
       "chapter_score": 5,
       "runner_up_score": 0,
+      "flag": "note",
+      "flag_note": "internal choice: alternatives kept inline in one row, as printed",
       "question_text": "(a) With the help of an activity, explain the conditions under which\niron articles get rusted.\nOR\n(b) (i) Name two metals which react violently with cold water. List\nany three observations which a student notes when these\nmetal are dropped in a beaker containing water.\n(ii) Write a test to identify the gas evolved (if any) during the\nreaction of these metals with water."
     },
     {
@@ -396,6 +456,8 @@
       "chapter_number": 3,
       "chapter_score": 8,
       "runner_up_score": 5,
+      "flag": null,
+      "flag_note": null,
       "question_text": "(a) ‘‘Displacement reactions also play a key role in extracting metals\nin the middle of the reactivity series.’’ Justify this statement with\ntwo examples.\n(b) Why can metals high up in the reactivity series not be obtained by\nreduction of their oxides by carbon ?"
     },
     {
@@ -408,6 +470,8 @@
       "chapter_number": 8,
       "chapter_score": 16,
       "runner_up_score": 0,
+      "flag": "minor",
+      "flag_note": "subscripts lost by OCR (e.g. Al₂O₃ → \"Al O \", H₂SO₄ → \"H SO \", F₁ → \"F generation\")",
       "question_text": "In one of Mendalian experiments, when F generation pea plants with\nround yellow seeds were self-pollinated, pea seeds with the following\ncombinations were obtained in F generation :\nRound Round Wrinkled Wrinkled\nSeeds\nyellow green yellow green\nNumber 800 275 268\nAnalyse the result and describe the mechanism of inheritance of traits\nwhich explains the above results."
     },
     {
@@ -420,6 +484,8 @@
       "chapter_number": 6,
       "chapter_score": 4,
       "runner_up_score": 0,
+      "flag": null,
+      "flag_note": null,
       "question_text": "(a) Name the glands that secrete :\n(i) Adrenaline\n(ii) Thyroxin\n(b) Explain with example how the timing and amount of hormone\nreleased are regulated in the human body."
     },
     {
@@ -432,6 +498,8 @@
       "chapter_number": 9,
       "chapter_score": 48,
       "runner_up_score": 6,
+      "flag": "note",
+      "flag_note": "internal choice: alternatives kept inline in one row, as printed",
       "question_text": "(a) (i) The power of a lens ‘X’ is – 2·5 D. Name the lens and\ndetermine its focal length in cm. For which eye defect of\nvision will an optician prescribe this type of lens as a\ncorrective lens ?\n(ii) ‘‘The value of magnification ‘m’ for a lens is – 2.’’ Using new\nCartesian Sign Convention and considering that an object is\nplaced at a distance of 20 cm from the optical centre of this\nlens, state :\n(I) the nature of the image formed;\n(II) size of the image compared to the size of the object;\n(III) position of the image, and\n(IV) sign of the height of the image.\n(iii) The numerical values of the focal lengths of two lenses A\nand B are 10 cm and 20 cm respectively. Which one of the\ntwo will show higher degree of convergence/divergence ?\nGive reason to justify your answer.\nOR\n(b) (i) Draw a ray diagram to show the refraction of a ray of light\nthrough a rectangular glass slab when it falls obliquely from\nair into glass.\n(ii) State Snell’s law of refraction of light.\n(iii) Differentiate between the virtual images formed by a convex\nlens and a concave lens on the basis of :\n(I) object distance, and\n(II) magnification."
     },
     {
@@ -444,6 +512,8 @@
       "chapter_number": 4,
       "chapter_score": 18,
       "runner_up_score": 6,
+      "flag": "note",
+      "flag_note": "internal choice: alternatives kept inline in one row, as printed",
       "question_text": "(a) A saturated organic compound ‘A’ with two carbon atoms belongs\nto the homologous series of alcohols. On oxidation, it forms an\norganic acid ‘B’ with molecular mass 60 u. On heating ‘A’ with\nexcess concentrated sulphuric acid at 443 K, an unsaturated\nhydrocarbon ‘C’ is formed.\n(i) Name A, B and C.\n(ii) Calculate molecular mass of C.\n(iii) What happens when a pinch of sodium carbonate is added to\ncompound B ? Write chemical equation for the reaction.\n(iv) Draw electron dot structure of compound B.\nOR\n(b) (i) What is a homologous series of carbon compounds ? Write\nthe name and formula of three successive members of the\nhomologous series of compounds having functional group\n– COOH.\n(ii) Write the name of two carbon compounds in which carbon\natoms are arranged in the form of a ring. Draw the structure\nof any one of the two."
     },
     {
@@ -456,6 +526,8 @@
       "chapter_number": 7,
       "chapter_score": 18,
       "runner_up_score": 0,
+      "flag": "figure-part",
+      "flag_note": "one alternative references a printed diagram (not in indexed text); the other alternative is complete text",
       "question_text": "(a) (i) Write the functions of the following parts of human female\nreproductive system :\n(I) Ovary\n(II) Fallopian tube\n(III) Uterus\n(ii) State briefly two contraceptive methods used by human\nmales.\nOR\n(b) (i) Differentiate between self-pollination and cross-pollination.\n(ii) Identify A, B and C in the diagram given below and write\none function of each."
     },
     {
@@ -468,6 +540,8 @@
       "chapter_number": 12,
       "chapter_score": 15,
       "runner_up_score": 11,
+      "flag": "note",
+      "flag_note": "internal choice: alternatives kept inline in one row, as printed",
       "question_text": "In our homes, we receive the supply of electric power through a main\nsupply also called mains, either supported through overhead electric\npoles or by underground cables. In our country the potential difference\nbetween the two wires (live wire and neutral wire) of this supply is 220 V.\n(a) Write the colours of the insulation covers of the line wires through\nwhich supply comes to our homes.\n(b) What should be the current rating of the electric circuit (220 V) so\nthat an electric iron of 1 kW power rating can be operated ?\n(c) (i) What is the function of the earth wire ? State the advantage\nof the earth wire in domestic electric appliances such as\nelectric iron.\nOR\n(c) (ii) List two precautions to be taken to avoid electrical accidents.\nState how these precautions prevent possible damage to the\ncircuit/appliance."
     },
     {
@@ -480,6 +554,8 @@
       "chapter_number": 5,
       "chapter_score": 6,
       "runner_up_score": 3,
+      "flag": "note",
+      "flag_note": "internal choice: alternatives kept inline in one row, as printed",
       "question_text": "The maintenance functions of all living organisms must go on even when\nthey are not doing anything particular. Even when we are just sitting in\na class or even asleep, this maintenance job has to go on. These\nmaintenance processes require energy to prevent damage and\nbreak-down of cells and tissues, which is obtained by the individual\norganism from the food prepared by the autotrophs, called producers.\n(a) Name and define the process by which green plants prepare food.\n(b) Write chemical equation involved in the above process.\n(c) (i) State in proper sequence the events that occur in synthesis\nof food by desert plants.\nOR\n(c) (ii) Explain giving reasons what happens to the rate at which\nthe green plants will prepare food\n(I) during cloudy weather, and\n(II) when stomata get blocked due to dust."
     },
     {
@@ -492,6 +568,8 @@
       "chapter_number": 2,
       "chapter_score": 31,
       "runner_up_score": 8,
+      "flag": "note",
+      "flag_note": "internal choice: alternatives kept inline in one row, as printed",
       "question_text": "Seawater contains many salts dissolved in it. Common salt is separated\nfrom these salts. Deposits of solid salt are also found in several parts of\nthe world. These large crystals are often brown due to impurities. This is\ncalled rock salt and is mined like coal. The common salt is an important\nraw material for chemicals of daily use.\n(a) Write balanced chemical equations to show the products formed\nduring electrolysis of brine.\n(b) List two uses of any one product obtained during electrolysis of\nbrine.\n(c) (i) A mild non-corrosive basic salt ‘A’, used for faster cooking, is\nstrongly heated to produce a compound ‘B’, that is used for\nremoving permanent hardness of water. Identify A and B\nand also write the equation for the reaction that occurs when\nA is heated.\nOR\n(c) (ii) Define water of crystallisation. Give two examples of salts\nthat have water of crystallisation."
     }
   ]

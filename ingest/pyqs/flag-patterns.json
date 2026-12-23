@@ -1,0 +1,15 @@
+{
+  "comment": "Shared auto-flag patterns for the PYQ pipeline. extract-pyqs.mjs emits `flag`/`flag_note` per row using these; insert-pyqs.mjs archives rows with flag='figure' (figure-dependent or garbled-at-source rows are excluded from student flows); render-pyq-review.mjs surfaces them. Order matters — first match wins.",
+  "patterns": [
+    { "kind": "figure", "match": "correctly shown in option", "note": "the printed options are diagrams — not present in the indexed text, question is unusable without the figure" },
+    { "kind": "figure", "match": "breakdown of glucose has taken", "note": "the glucose-breakdown pathway diagram (sites a and b) is not in the indexed text" },
+    { "kind": "figure", "match": "Consider the following electric circuit", "note": "the circuit diagram (resistor values) is not in the indexed text" },
+    { "kind": "figure", "match": "experiment in his school laboratory", "note": "the experiment diagram is not in the indexed text" },
+    { "kind": "figure", "match": "\\(Given\\s*=\\s*\\)\\s*$", "note": "text is garbled at the source scan (formula/table region lost) — excluded from student flows" },
+    { "kind": "figure-part", "match": "Consider the following circuits", "note": "alternative (a) needs the printed circuit diagrams (not in indexed text); the OR alternative is complete text" },
+    { "kind": "figure-part", "match": "in\\s+the\\s+diagram\\s+given\\s+below", "note": "one alternative references a printed diagram (not in indexed text); the other alternative is complete text" },
+    { "kind": "minor", "match": "\\(C H \\)|H SO |Al O and MgO|\\(M :  M \\)|F generation", "note": "subscripts lost by OCR (e.g. Al₂O₃ → \"Al O \", H₂SO₄ → \"H SO \", F₁ → \"F generation\")" },
+    { "kind": "minor", "match": "CuSO  |Na CO|FeSO |CaSO", "note": "chemical formula subscripts lost by OCR in the options" },
+    { "kind": "note", "match": "(^|\n)\\s*OR\\s*(\n|$)", "note": "internal choice: alternatives kept inline in one row, as printed" }
+  ]
+}
