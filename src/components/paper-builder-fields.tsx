@@ -49,20 +49,27 @@ export function PaperBuilderFields({
           <label className="label" htmlFor="paper-count">
             Questions
           </label>
-          <select id="paper-count" name="count" className="input" defaultValue="8">
-            <option value="5">5 questions</option>
-            <option value="8">8 questions</option>
+          <select id="paper-count" name="count" className="input" defaultValue="20">
             <option value="10">10 questions</option>
+            <option value="15">15 questions</option>
+            <option value="20">20 questions</option>
+            <option value="25">25 questions</option>
+            <option value="30">30 questions</option>
+            <option value="40">40 questions</option>
+            <option value="50">50 questions</option>
           </select>
         </div>
         <div>
           <label className="label" htmlFor="paper-duration">
             Duration (timed — auto-submits)
           </label>
-          <select id="paper-duration" name="duration" className="input" defaultValue="30">
+          <select id="paper-duration" name="duration" className="input" defaultValue="45">
             <option value="15">15 minutes</option>
             <option value="30">30 minutes</option>
             <option value="45">45 minutes</option>
+            <option value="60">60 minutes</option>
+            <option value="90">90 minutes</option>
+            <option value="120">120 minutes</option>
           </select>
         </div>
         <div>

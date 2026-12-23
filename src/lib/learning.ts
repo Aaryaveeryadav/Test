@@ -114,6 +114,8 @@ export interface GeneratedQuestion {
   model_answer: string
   explanation: string
   topicTitle: string | null
+  /** Suggested marks (1 for MCQ shapes, 2 for theory) — honoured by the paper builder. */
+  marks?: number
 }
 
 /** Generate quiz questions (MCQ preferred) for the given topic set and level. */
@@ -203,7 +205,7 @@ ${passageBlock}`
         'offline'
       )
     }
-    return { questions: clozeQuizFromPassages(passages, opts.count, opts.topicTitles[0] ?? null), offline: true }
+    return { questions: buildOfflineQuiz(passages, opts.count, opts.level, opts.topicTitles[0] ?? null), offline: true }
   }
 }
 
@@ -305,6 +307,183 @@ function clozeQuizFromPassages(passages: RetrievedPassage[], count: number, defa
       explanation: `From your approved material: “${s.slice(0, 200)}”`,
       topicTitle: defaultTopic
     })
+  }
+  return out
+}
+
+/**
+ * Offline practice builder used when the local model is unreachable — a MIX of
+ * question shapes modelled on the board papers already in the platform (Section
+ * A MCQs, short-answer theory), so offline fill is no longer only
+ * fill-in-the-blank. All shapes are grounded in approved passages:
+ *  - cloze MCQ (1 mark) — key term blanked, same-shape distractors (existing);
+ *  - True/False MCQ (1 mark) — sentence rendered as-is (True) or with a
+ *    same-shape term swapped in (False); auto-gradable;
+ *  - short-note theory (2 marks) — "Write a short note on / Explain in brief"
+ *    built on a distinctive term, model answer = the grounded sentences;
+ *    auto-gradable via gradeShortAnswer.
+ * Level scales complexity: easy prefers shorter sentences, hard prefers longer
+ * ones (relaxed when material runs out — the paper is never padded with junk).
+ */
+export function buildOfflineQuiz(
+  passages: RetrievedPassage[],
+  count: number,
+  level?: 'easy' | 'medium' | 'hard',
+  defaultTopic: string | null = null
+): GeneratedQuestion[] {
+  const terms = new Set<string>()
+  const sentences: string[] = []
+  for (const p of passages) {
+    for (const rawSentence of p.content.split(/(?<=[.!?])\s+/)) {
+      const s = rawSentence.trim().replace(/\s+/g, ' ')
+      if (!clozeSentenceOk(s)) continue
+      sentences.push(s)
+      for (const t of clozeSentenceTerms(s)) terms.add(t)
+    }
+  }
+  const termList = [...terms].filter((t) => t.length >= 3)
+  const hash = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7)
+
+  // Level filter: honest complexity scaling, relaxed when material is scarce.
+  const byLevel = (s: string) => {
+    if (level === 'easy') return s.length <= 160
+    if (level === 'hard') return s.length >= 120
+    return true
+  }
+  let pool = sentences.filter(byLevel)
+  if (pool.length < 4 && sentences.length >= 4) pool = sentences // too little material at that level
+
+  // Theory candidates: informative sentences with a distinctive multi-word term.
+  // Captured phrases can drag trailing function words along ("Amalgam is an");
+  // cut them at the first stopword so prompts read like real questions.
+  const TERM_STOP = new Set(['is', 'are', 'was', 'were', 'a', 'an', 'the', 'such', 'of', 'and', 'or', 'in', 'on', 'for', 'with', 'by', 'to', 'as', 'that', 'which', 'when', 'from', 'into', 'also', 'called', 'known'])
+  const cleanTerm = (phrase: string): string => {
+    const words: string[] = []
+    for (const w of phrase.split(/\s+/)) {
+      if (TERM_STOP.has(w.toLowerCase())) break
+      words.push(w)
+    }
+    return words.join(' ')
+  }
+  const noteTerm = (s: string): string | null => {
+    // A term ending in a verb is a subject+verb fragment ("Alloying improves"),
+    // not a concept — notes on those read broken, so such terms are skipped.
+    const VERB_TAIL = new Set(['improves', 'depends', 'occurs', 'happens', 'reacts', 'forms', 'gives', 'takes', 'contains', 'consists', 'requires', 'produces', 'helps', 'starts', 'stops', 'keeps', 'makes', 'gets', 'shows', 'carries'])
+    for (const captured of clozeSentenceTerms(s)) {
+      if (captured.split(/\s+/).length < 2) continue
+      const cleaned = cleanTerm(captured)
+      const words = cleaned.split(/\s+/)
+      if (words.length >= 2 && cleaned.length >= 8 && !VERB_TAIL.has(words[words.length - 1].toLowerCase()) && s.includes(cleaned)) return cleaned
+    }
+    return null
+  }
+  const out: GeneratedQuestion[] = []
+  const used = new Set<string>()
+  const shapes: ('cloze' | 'tf' | 'note')[] = level === 'easy' ? ['cloze', 'tf', 'cloze', 'note'] : ['cloze', 'note', 'tf', 'cloze', 'note']
+  let shapeIdx = 0
+
+  const mkCloze = (s: string): GeneratedQuestion | null => {
+    const candidates = clozeSentenceTerms(s)
+    if (candidates.length === 0) return null
+    // Only blank a mid-sentence term — blanking the sentence's subject produces
+    // broken prompts ("______ used to obtain…"); such sentences are skipped.
+    const answer = candidates.find((t) => s.indexOf(t) > 0)
+    if (!answer) return null
+    const answerWords = answer.split(/\s+/).length
+    const poolT = termList.filter((t) => t !== answer)
+    const sameShape = poolT.filter((t) => t.split(/\s+/).length === answerWords)
+    const rest = poolT.filter((t) => !sameShape.includes(t))
+    const orderedPool = [...sameShape, ...rest]
+    if (orderedPool.length < 3) return null
+    const picks: string[] = []
+    while (picks.length < 3 && orderedPool.length > 0) {
+      const idx = Math.floor(Math.random() * orderedPool.length)
+      const t = orderedPool.splice(idx, 1)[0]
+      if (!picks.includes(t)) picks.push(t)
+    }
+    if (picks.length < 3) return null
+    const options = [answer, ...picks]
+    const seed = hash(s)
+    const ordered = options.map((o, i) => ({ o, k: (seed * (i + 3)) % 97 })).sort((a, b) => a.k - b.k).map((x) => x.o)
+    return {
+      prompt: `Fill in the blank: “${s.replace(answer, '______')}”`,
+      options: ordered,
+      correct_index: ordered.indexOf(answer),
+      model_answer: answer,
+      explanation: `From your approved material: “${s.slice(0, 200)}”`,
+      topicTitle: defaultTopic,
+      marks: 1
+    }
+  }
+
+  const mkTrueFalse = (s: string): GeneratedQuestion | null => {
+    const candidates = clozeSentenceTerms(s).map((t) => cleanTerm(t)).filter((t) => t.length >= 3 && s.includes(t))
+    if (candidates.length === 0) return null
+    const answer = candidates.find((t) => s.indexOf(t) > 0) ?? candidates[0]
+    if (!answer) return null
+    const asFalse = hash(s) % 2 === 1
+    if (!asFalse) {
+      return {
+        prompt: `True or False: “${s}”`,
+        options: ['True', 'False'],
+        correct_index: 0,
+        model_answer: 'True',
+        explanation: `From your approved material: “${s.slice(0, 200)}”`,
+        topicTitle: defaultTopic,
+        marks: 1
+      }
+    }
+    const answerWords = answer.split(/\s+/).length
+    const swap = termList
+      .map((t) => cleanTerm(t))
+      .find((t) => t !== answer && t.split(/\s+/).length === answerWords && s.includes(answer))
+    if (!swap || !s.includes(answer)) return null
+    return {
+      prompt: `True or False: “${s.replace(answer, swap)}”`,
+      options: ['True', 'False'],
+      correct_index: 1,
+      model_answer: `False — the approved material says: “${s.slice(0, 200)}”`,
+      explanation: `The statement swapped “${answer}” for “${swap}”.`,
+      topicTitle: defaultTopic,
+      marks: 1
+    }
+  }
+
+  const mkNote = (s: string): GeneratedQuestion | null => {
+    const term = noteTerm(s)
+    if (!term) return null
+    const next = sentences[sentences.indexOf(s) + 1]
+    const body = next && next.length <= 240 ? `${s} ${next}` : s
+    if (body.length > 500) return null
+    const stem = ['Write a short note on', 'Explain in brief', 'What do you know about'][hash(term) % 3]
+    return {
+      prompt: `${stem} ${term}.`,
+      options: null,
+      correct_index: null,
+      model_answer: body,
+      explanation: `Grounded in your approved material.`,
+      topicTitle: defaultTopic,
+      marks: 2
+    }
+  }
+
+  for (const s of pool) {
+    if (out.length >= count) break
+    if (used.has(s)) continue
+    const shape = shapes[shapeIdx++ % shapes.length]
+    const q = shape === 'cloze' ? mkCloze(s) : shape === 'tf' ? mkTrueFalse(s) : mkNote(s)
+    if (!q) continue
+    used.add(s)
+    out.push(q)
+  }
+  // Fill any remaining slots with cloze from unused sentences.
+  for (const s of pool) {
+    if (out.length >= count) break
+    if (used.has(s)) continue
+    const q = mkCloze(s)
+    if (!q) continue
+    used.add(s)
+    out.push(q)
   }
   return out
 }

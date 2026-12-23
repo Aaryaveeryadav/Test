@@ -1,11 +1,11 @@
 # PYQ extraction review — Science, set 31-1-1 (CBSE year 2025)
 
-**Status: STAGED — nothing has been written to the database.** No `pyqs` rows exist yet; insertion awaits explicit authorization.
+**Status: STAGED — nothing has been written to the database.** No `pyqs` rows exist yet for this set; insertion awaits explicit authorization.
 
 ## Provenance
 
 - Source: indexed `document_pages` of document `96b62096-1f94-4d08-a5e0-7434bc0680ea` ("Science (set 31-1-1)", uploaded 2026-12-20).
-- Paper identity: CBSE Class X Science (086), Q.P. Code 31/1/1, Series 1GEFH, exam 20 Feb 2025 (year recorded as **2025**).
+- Paper identity: CBSE Class X Science (086), Q.P. Code 31/1/1, Series 1GEFH (Feb 2025 exam series; year recorded as **2025**).
 - Language: **English pages only** (odd pages of the bilingual paper; Hindi mirror pages skipped). Automated scan: zero Devanagari / Gurmukhi / private-use characters in the extracted rows.
 - Method: deterministic parser (`scripts/extract-pyqs.mjs`), no AI generation. Question text is **verbatim** from the indexed pages (whitespace collapsed, page headers/footers removed). Marks come from the paper's own section instructions (A 1×20, B 2×6, C 3×7, D 5×3, E 4×3 = 80 ✓). Nothing invented: no options rewritten, no subscripts restored, no answers added (answer_text stays NULL — the question paper has no printed answers).
 
@@ -37,7 +37,7 @@
 
 ## Chapter mapping confidence
 
-Keyword-scored against the 13 canonical chapters (`ingest/pyqs/chapter-map.json`); the winning chapter had to beat the runner-up by ≥15%. Every row in this set met the bar. Borderline rows worth a human glance:
+Keyword-scored against the 13 canonical chapters (`ingest/pyqs/chapter-map.json`); the winning chapter had to beat the runner-up by ≥15%. Borderline rows worth a human glance:
 
 - **Q4** → Ch 2 — Acids, Bases and Salts (score 13 vs runner-up 8)
 - **Q14** → Ch 10 — The Human Eye and the Colourful World (score 20 vs runner-up 16)
@@ -46,9 +46,33 @@ Keyword-scored against the 13 canonical chapters (`ingest/pyqs/chapter-map.json`
 - **Q34** → Ch 4 — Carbon and its Compounds (score 20 vs runner-up 13)
 - **Q39** → Ch 12 — Magnetic Effects of Electric Current (score 15 vs runner-up 11)
 
+## Review notes
+
+- **Q2** (⚠ minor): subscripts lost by OCR (e.g. Al₂O₃ → "Al O ", H₂SO₄ → "H SO ", F₁ → "F generation")
+- **Q7** (✖ figure): the printed options are diagrams — not present in the indexed text, question is unusable without the figure
+- **Q11** (⚠ minor): subscripts lost by OCR (e.g. Al₂O₃ → "Al O ", H₂SO₄ → "H SO ", F₁ → "F generation")
+- **Q12** (✖ figure): the glucose-breakdown pathway diagram (sites a and b) is not in the indexed text
+- **Q21** (✖ figure): the experiment diagram is not in the indexed text
+- **Q23** (ℹ note): internal choice: alternatives kept inline in one row, as printed
+- **Q25** (ℹ note): internal choice: alternatives kept inline in one row, as printed
+- **Q28** (ℹ note): internal choice: alternatives kept inline in one row, as printed
+- **Q32** (✖ figure): the circuit diagram (resistor values) is not in the indexed text
+- **Q34** (⚠ minor): subscripts lost by OCR (e.g. Al₂O₃ → "Al O ", H₂SO₄ → "H SO ", F₁ → "F generation")
+- **Q35** (✖ figure-part): one alternative references a printed diagram (not in indexed text); the other alternative is complete text
+- **Q36** (ℹ note): internal choice: alternatives kept inline in one row, as printed
+- **Q37** (ℹ note): internal choice: alternatives kept inline in one row, as printed
+- **Q38** (ℹ note): internal choice: alternatives kept inline in one row, as printed
+- **Q39** (ℹ note): internal choice: alternatives kept inline in one row, as printed
+
+
+✖ **figure-flagged rows** (Q7, Q12, Q21, Q32) are unusable without their printed diagrams. Recommended: insert with status `archived`. 
+✖ **figure-part rows** (Q35) have one diagram-dependent alternative; the OR alternative is complete text — recommended: insert `active` (as-is).
+**Decision needed per set.**
+
+
 ## Insert mapping (for authorization)
 
-Each row would insert into `pyqs` via the existing `master-actions.ts` 'pyqs' action:
+Each row would insert into `pyqs` via `scripts/insert-pyqs.mjs` (same effect as the master 'pyqs' action, including `syncPyqChunk`):
 
 | pyqs column | value |
 | --- | --- |
@@ -60,43 +84,11 @@ Each row would insert into `pyqs` via the existing `master-actions.ts` 'pyqs' ac
 | question_text | verbatim English text below |
 | chapter_id | from `ingest/pyqs/chapter-map.json` (canonical chapter UUIDs; never invented) |
 | answer_text | NULL (no printed answers in a question paper) |
-| status | `active` |
-
-Note: the 'pyqs' action triggers `syncPyqChunk(row)` on insert — each new row is embedded and indexed for RAG. 39 inserts = 39 chunks added.
-
-## Review notes
-
-- **Q1** (⚠ minor): subscripts lost by OCR: "(M : M )" is the printed M_H : M_O mass ratio
-- **Q2** (⚠ minor): option subscripts lost: all four options read "Al O and MgO" — the printed options are Al₂O₃/MgO variants, indistinguishable until subscripts restored
-- **Q3** (⚠ minor): pH table is an image not present in the indexed text; options remain self-contained
-- **Q7** (✖ figure): figure-only question: the electron-transfer diagrams (the options) are not in the indexed text — question text is unusable for practice without the figure
-- **Q11** (⚠ minor): subscript lost: "F generation" is the printed F₁
-- **Q12** (✖ figure): glucose-breakdown pathway diagram (sites a and b) is not in the indexed text
-- **Q17** (ℹ note): assertion-reason: the printed A–D code legend is on the paper but not embedded in each question row (kept verbatim per question only)
-- **Q18** (ℹ note): assertion-reason: A–D code legend not embedded (see Q17)
-- **Q19** (ℹ note): assertion-reason: A–D code legend not embedded (see Q17)
-- **Q20** (ℹ note): assertion-reason: A–D code legend not embedded (see Q17)
-- **Q21** (✖ figure): experiment diagram (test tube setup) is not in the indexed text
-- **Q23** (ℹ choice): internal choice: alternatives (a) and (b) kept inline in one row, as printed
-- **Q25** (ℹ choice): internal choice: alternatives (a) and (b) kept inline in one row, as printed
-- **Q28** (ℹ choice): internal choice: alternatives (a) and (b) kept inline in one row, as printed
-- **Q32** (✖ figure): circuit diagram (values partially recoverable: "parallel combination of 10 and 15" resistors is in the text) not in the indexed text
-- **Q34** (⚠ minor): subscripts/structure lost: "(C H )" is printed C₄H₈ (butene); "H SO ." is H₂SO₄; the "HHH / HHH" lines are the remains of printed structural formulas
-- **Q35** (✖ figure): alternative (b)(ii) depends on a flower diagram (A, B, C) not in the indexed text
-- **Q36** (ℹ choice): internal choice: alternatives (a) and (b) kept inline in one row, as printed
-- **Q37** (ℹ choice): internal choice in (c): both (c)(i) and (c)(ii) kept inline, as printed
-- **Q38** (ℹ choice): internal choice in (c): both (c)(i) and (c)(ii) kept inline, as printed
-- **Q39** (ℹ choice): internal choice in (c): both (c)(i) and (c)(ii) kept inline, as printed
-
-
-✖ **figure-flagged rows** (Q7, Q12, Q21, Q32, Q35) reference diagrams that were never in the indexed text. Options: insert as-is (students see an honest incomplete question), insert with status `archived`, or drop them from the insert set. **Decision needed.**
-
+| status | `active` (recommended `archived` for the ✖ figure rows above) |
 
 ## Full listing (verbatim)
 
 ### Q1 · Section A · 1 mark · Ch 1 — Chemical Reactions and Equations
-> ⚠ minor: subscripts lost by OCR: "(M : M )" is the printed M_H : M_O mass ratio
-
 
 ```
 Electrolysis of water is a decomposition reaction. The mass ratio
@@ -107,7 +99,7 @@ during electrolysis of water is :
 ```
 
 ### Q2 · Section A · 1 mark · Ch 3 — Metals and Non-metals
-> ⚠ minor: option subscripts lost: all four options read "Al O and MgO" — the printed options are Al₂O₃/MgO variants, indistinguishable until subscripts restored
+> ⚠ minor: subscripts lost by OCR (e.g. Al₂O₃ → "Al O ", H₂SO₄ → "H SO ", F₁ → "F generation")
 
 
 ```
@@ -118,8 +110,6 @@ presence of air respectively are :
 ```
 
 ### Q3 · Section A · 1 mark · Ch 2 — Acids, Bases and Salts
-> ⚠ minor: pH table is an image not present in the indexed text; options remain self-contained
-
 
 ```
 The following table shows the pH values of four solutions A, B, C and D
@@ -170,7 +160,7 @@ electrolytic reduction are :
 ```
 
 ### Q7 · Section A · 1 mark · Ch 3 — Metals and Non-metals
-> ✖ figure: figure-only question: the electron-transfer diagrams (the options) are not in the indexed text — question text is unusable for practice without the figure
+> ✖ figure: the printed options are diagrams — not present in the indexed text, question is unusable without the figure
 
 
 ```
@@ -211,7 +201,7 @@ The correct/true statement(s) for a bisexual flower is/are :
 ```
 
 ### Q11 · Section A · 1 mark · Ch 8 — Heredity
-> ⚠ minor: subscript lost: "F generation" is the printed F₁
+> ⚠ minor: subscripts lost by OCR (e.g. Al₂O₃ → "Al O ", H₂SO₄ → "H SO ", F₁ → "F generation")
 
 
 ```
@@ -223,7 +213,7 @@ the plants of F generation will be :
 ```
 
 ### Q12 · Section A · 1 mark · Ch 5 — Life Processes
-> ✖ figure: glucose-breakdown pathway diagram (sites a and b) is not in the indexed text
+> ✖ figure: the glucose-breakdown pathway diagram (sites a and b) is not in the indexed text
 
 
 ```
@@ -284,8 +274,6 @@ the leaves of green plants in a terrestrial ecosystem is about :
 ```
 
 ### Q17 · Section A · 1 mark · Ch 1 — Chemical Reactions and Equations
-> ℹ note: assertion-reason: the printed A–D code legend is on the paper but not embedded in each question row (kept verbatim per question only)
-
 
 ```
 Assertion (A) : Decomposition reactions are generally endothermic
@@ -295,8 +283,6 @@ exothermic process.
 ```
 
 ### Q18 · Section A · 1 mark · Ch 8 — Heredity
-> ℹ note: assertion-reason: A–D code legend not embedded (see Q17)
-
 
 ```
 Assertion (A) : A human child bears all the basic features of human
@@ -306,8 +292,6 @@ variations.
 ```
 
 ### Q19 · Section A · 1 mark · Ch 12 — Magnetic Effects of Electric Current
-> ℹ note: assertion-reason: A–D code legend not embedded (see Q17)
-
 
 ```
 Assertion (A) : No two magnetic field lines are found to cross each other.
@@ -316,8 +300,6 @@ at the point of intersection of two magnetic field lines.
 ```
 
 ### Q20 · Section A · 1 mark · Ch 13 — Our Environment
-> ℹ note: assertion-reason: A–D code legend not embedded (see Q17)
-
 
 ```
 Assertion (A) : The amount of ozone in the atmosphere began to drop
@@ -327,7 +309,7 @@ ozone.
 ```
 
 ### Q21 · Section B · 2 marks · Ch 1 — Chemical Reactions and Equations
-> ✖ figure: experiment diagram (test tube setup) is not in the indexed text
+> ✖ figure: the experiment diagram is not in the indexed text
 
 
 ```
@@ -343,7 +325,7 @@ Draw labelled diagrams to show different stages of budding in Hydra.
 ```
 
 ### Q23 · Section B · 2 marks · Ch 5 — Life Processes
-> ℹ choice: internal choice: alternatives (a) and (b) kept inline in one row, as printed
+> ℹ note: internal choice: alternatives kept inline in one row, as printed
 
 
 ```
@@ -367,7 +349,7 @@ this case.
 ```
 
 ### Q25 · Section B · 2 marks · Ch 11 — Electricity
-> ℹ choice: internal choice: alternatives (a) and (b) kept inline in one row, as printed
+> ℹ note: internal choice: alternatives kept inline in one row, as printed
 
 
 ```
@@ -397,7 +379,7 @@ reduction of their oxides by carbon ?
 ```
 
 ### Q28 · Section C · 3 marks · Ch 3 — Metals and Non-metals
-> ℹ choice: internal choice: alternatives (a) and (b) kept inline in one row, as printed
+> ℹ note: internal choice: alternatives kept inline in one row, as printed
 
 
 ```
@@ -440,7 +422,7 @@ and (ii) between infinity and pole P of the mirror.
 ```
 
 ### Q32 · Section C · 3 marks · Ch 11 — Electricity
-> ✖ figure: circuit diagram (values partially recoverable: "parallel combination of 10 and 15" resistors is in the text) not in the indexed text
+> ✖ figure: the circuit diagram (resistor values) is not in the indexed text
 
 
 ```
@@ -462,7 +444,7 @@ derive the SI unit of resistivity.
 ```
 
 ### Q34 · Section D · 5 marks · Ch 4 — Carbon and its Compounds
-> ⚠ minor: subscripts/structure lost: "(C H )" is printed C₄H₈ (butene); "H SO ." is H₂SO₄; the "HHH / HHH" lines are the remains of printed structural formulas
+> ⚠ minor: subscripts lost by OCR (e.g. Al₂O₃ → "Al O ", H₂SO₄ → "H SO ", F₁ → "F generation")
 
 
 ```
@@ -490,7 +472,7 @@ ethanol :
 ```
 
 ### Q35 · Section D · 5 marks · Ch 7 — How do Organisms Reproduce?
-> ✖ figure: alternative (b)(ii) depends on a flower diagram (A, B, C) not in the indexed text
+> ✖ figure-part: one alternative references a printed diagram (not in indexed text); the other alternative is complete text
 
 
 ```
@@ -508,7 +490,7 @@ one function of each.
 ```
 
 ### Q36 · Section D · 5 marks · Ch 9 — Light – Reflection and Refraction
-> ℹ choice: internal choice: alternatives (a) and (b) kept inline in one row, as printed
+> ℹ note: internal choice: alternatives kept inline in one row, as printed
 
 
 ```
@@ -540,7 +522,7 @@ lens and a concave lens on the basis of :
 ```
 
 ### Q37 · Section E · 4 marks · Ch 2 — Acids, Bases and Salts
-> ℹ choice: internal choice in (c): both (c)(i) and (c)(ii) kept inline, as printed
+> ℹ note: internal choice: alternatives kept inline in one row, as printed
 
 
 ```
@@ -564,7 +546,7 @@ that have water of crystallisation.
 ```
 
 ### Q38 · Section E · 4 marks · Ch 5 — Life Processes
-> ℹ choice: internal choice in (c): both (c)(i) and (c)(ii) kept inline, as printed
+> ℹ note: internal choice: alternatives kept inline in one row, as printed
 
 
 ```
@@ -586,7 +568,7 @@ the green plants will prepare food
 ```
 
 ### Q39 · Section E · 4 marks · Ch 12 — Magnetic Effects of Electric Current
-> ℹ choice: internal choice in (c): both (c)(i) and (c)(ii) kept inline, as printed
+> ℹ note: internal choice: alternatives kept inline in one row, as printed
 
 
 ```
