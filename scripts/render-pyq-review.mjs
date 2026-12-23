@@ -39,6 +39,9 @@ if (existsSync(flagsFile)) {
 
 function flagFor(qno, text) {
   if (OVERRIDES.has(qno)) return OVERRIDES.get(qno)
+  // Prefer flags emitted by the extractor (shared ingest/pyqs/flag-patterns.json)
+  const row = out.rows.find((x) => x.question_no === qno)
+  if (row?.flag) return [row.flag, row.flag_note ?? '']
   const hit = AUTO_FLAGS.find(([, re]) => re.test(text))
   return hit ? [hit[0], hit[2]] : null
 }

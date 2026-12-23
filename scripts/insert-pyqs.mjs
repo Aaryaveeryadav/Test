@@ -55,8 +55,12 @@ if (!URL_ || !KEY) {
 const paper = JSON.parse(readFileSync(inputPath, 'utf8'))
 const map = JSON.parse(readFileSync(new URL('../ingest/pyqs/chapter-map.json', import.meta.url), 'utf8'))
 
-// ---- Staged review decisions (verbatim legend text from the paper itself) ----
-const ARCHIVE = new Set(['Q7', 'Q12', 'Q21', 'Q32'])
+// ---- Staged review decisions ----
+// Archive rule is PER-QUESTION, not per-set: rows auto-flagged 'figure' by the
+// extractor (ingest/pyqs/flag-patterns.json) are figure-dependent or garbled
+// at the source and are excluded from student flows (every student-facing
+// query filters status='active'). All other rows go in as active.
+const ARCHIVE_FLAG = 'figure'
 const AR_LEGEND = `For Questions number 17 to 20, two statements are given — one labelled as Assertion (A) and the other labelled as Reason (R). Select the correct answer to these questions from the codes (A), (B), (C) and (D) as given below.
 (A) Both Assertion (A) and Reason (R) are true and Reason (R) is the correct explanation of Assertion (A).
 (B) Both Assertion (A) and Reason (R) are true, but Reason (R) is not the correct explanation of Assertion (A).
@@ -75,12 +79,13 @@ const rows = paper.rows.map((r) => {
     marks: r.marks,
     answer_text: null, // question papers have no printed answers
     chapter_id: r.chapter_number ? map.chapter_ids[String(r.chapter_number)] : null,
-    status: ARCHIVE.has(r.question_no) ? 'archived' : 'active'
+    status: r.flag === ARCHIVE_FLAG ? 'archived' : 'active'
   }
 })
 
 console.log(`Paper : ${paper.stats.paper}`)
-console.log(`Rows  : ${rows.length} (${rows.filter((r) => r.status === 'active').length} active, ${rows.filter((r) => r.status === 'archived').length} archived)`)
+const archivedNos = rows.filter((r) => r.status === 'archived').map((r) => r.question_no)
+console.log(`Rows  : ${rows.length} (${rows.length - archivedNos.length} active, ${archivedNos.length} archived: ${archivedNos.join(', ') || '—'})`)
 console.log(`Marks : ${rows.reduce((s, r) => s + (r.marks ?? 0), 0)}`)
 if (dryRun) {
   for (const r of rows) {
@@ -175,5 +180,5 @@ for (let i = 0; i < active.length; i += BATCH) {
   if (chunkErr) throw chunkErr
 }
 
-console.log(`\nDone. ${inserted.length} rows in pyqs (${ARCHIVE.size} archived, excluded from student flows).`)
+console.log(`\nDone. ${inserted.length} rows in pyqs (${archivedNos.length} archived, excluded from student flows).`)
 console.log(`RAG: ${indexed} chunks embedded, ${unembedded} stored without vectors (keyword-searchable).`)
