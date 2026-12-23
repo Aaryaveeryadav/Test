@@ -27,6 +27,10 @@
  *   node --env-file=.env.local scripts/insert-pyqs.mjs ingest/pyqs/out-31-1-1.json [--dry-run] [--replace]
  *   node --env-file=.env.local scripts/insert-pyqs.mjs "ingest/pyqs/out-31-3-*.json" [--replace]
  *
+ * Explicit set-*.json fixture arguments are accepted and mapped to their
+ * sibling out-*.json extractor output (a clear error is raised if the
+ * fixture has not been extracted yet).
+ *
  *   --dry-run  show what would be inserted, write nothing
  *   --replace  delete existing rows for the same subject+year+exam (and their
  *              chunks) first — re-run after fixing data or to backfill
@@ -35,7 +39,7 @@
 
 import { createClient } from '@supabase/supabase-js'
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, resolve, basename } from 'node:path'
 
 const URL_ = process.env.NEXT_PUBLIC_SUPABASE_URL
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -94,7 +98,17 @@ function expandPaths(paths) {
       if (files.length === 0) console.warn(`(no files match ${p})`)
       out.push(...files.map((f) => join(targetDir, f)))
     } else {
-      out.push(resolved)
+      let target = resolved
+      // Convenience: a set-*.json fixture argument is mapped to its sibling
+      // out-*.json extractor output, which is what this script consumes.
+      if (/^set-.*\.json$/.test(basename(target))) {
+        const derived = join(dirname(target), basename(target).replace(/^set-/, 'out-'))
+        if (existsSync(derived)) {
+          console.warn(`(fixture ${basename(target)} given — using extractor output ${basename(derived)})`)
+          target = derived
+        }
+      }
+      out.push(target)
     }
   }
   return [...new Set(out)]
@@ -120,6 +134,9 @@ async function embedBatch(texts) {
 
 async function processFile(inputPath, admin) {
   const paper = JSON.parse(readFileSync(inputPath, 'utf8'))
+  if (!Array.isArray(paper.rows)) {
+    throw new Error('no "rows" array in this file — insert consumes out-*.json extractor outputs (run scripts/extract-pyqs.mjs on the set-*.json fixture first)')
+  }
   const rows = paper.rows.map((r) => {
     const questionText = LEGEND_FOR.has(r.question_no) ? `${AR_LEGEND}\n\n${r.question_text}` : r.question_text
     return {
