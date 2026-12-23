@@ -73,6 +73,31 @@
     },
     {
       "kind": "figure",
+      "match": "diagram given below",
+      "note": "the eye-defect diagram is an image and is lost in the indexed text; the sub-parts analyse it"
+    },
+    {
+      "kind": "figure",
+      "match": "shown in the diagram",
+      "note": "the experimental set-up diagram is an image and is lost in the indexed text; the question requires it"
+    },
+    {
+      "kind": "figure",
+      "match": "shown above in diagram",
+      "note": "the lime-water experimental set-up diagrams (I) and (II) are images and are lost in the indexed text; the alternative depends on them"
+    },
+    {
+      "kind": "figure",
+      "match": "the following electric circuit",
+      "note": "the electric circuit diagram is an image and is lost in the indexed text; the question requires its resistor values"
+    },
+    {
+      "kind": "figure",
+      "match": "functional group present in the following",
+      "note": "the compound structures are images (and mostly lost) in the indexed text — only a fragment of structure (a) survives"
+    },
+    {
+      "kind": "figure",
       "match": "Balance the following chemical equations",
       "note": "the equations to balance are printed as images (labels like Sunlight/Chlorophyll survived the scan) — question is unusable without them"
     },

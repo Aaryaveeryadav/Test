@@ -58,16 +58,14 @@ Keyword-scored against the 13 canonical chapters (`ingest/pyqs/chapter-map.json`
 - **Q28** (ℹ note): internal choice: alternatives kept inline in one row, as printed
 - **Q32** (✖ figure): the circuit diagram (resistor values) is not in the indexed text
 - **Q34** (⚠ minor): subscripts lost by OCR (e.g. Al₂O₃ → "Al O ", H₂SO₄ → "H SO ", F₁ → "F generation")
-- **Q35** (✖ figure-part): one alternative references a printed diagram (not in indexed text); the other alternative is complete text
+- **Q35** (✖ figure): the eye-defect diagram is an image and is lost in the indexed text; the sub-parts analyse it
 - **Q36** (ℹ note): internal choice: alternatives kept inline in one row, as printed
 - **Q37** (ℹ note): internal choice: alternatives kept inline in one row, as printed
 - **Q38** (ℹ note): internal choice: alternatives kept inline in one row, as printed
 - **Q39** (ℹ note): internal choice: alternatives kept inline in one row, as printed
 
 
-✖ **figure-flagged rows** (Q7, Q12, Q21, Q32) are unusable without their printed diagrams. Recommended: insert with status `archived`. 
-✖ **figure-part rows** (Q35) have one diagram-dependent alternative; the OR alternative is complete text — recommended: insert `active` (as-is).
-**Decision needed per set.**
+✖ **figure-flagged rows** (Q7, Q12, Q21, Q32, Q35) are unusable without their printed diagrams. Recommended: insert with status `archived`. **Decision needed per set.**
 
 
 ## Insert mapping (for authorization)
@@ -472,7 +470,7 @@ ethanol :
 ```
 
 ### Q35 · Section D · 5 marks · Ch 7 — How do Organisms Reproduce?
-> ✖ figure-part: one alternative references a printed diagram (not in indexed text); the other alternative is complete text
+> ✖ figure: the eye-defect diagram is an image and is lost in the indexed text; the sub-parts analyse it
 
 
 ```
