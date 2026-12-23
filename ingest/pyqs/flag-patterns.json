@@ -53,6 +53,26 @@
     },
     {
       "kind": "figure",
+      "match": "Consider the following combinations of resistors",
+      "note": "the resistor-combination diagrams are images and are lost in the indexed text; the options reference circuits I-IV"
+    },
+    {
+      "kind": "figure",
+      "match": "Study the picture given below",
+      "note": "the picture (three food chains) is an image and is lost in the indexed text; the sub-parts reference it"
+    },
+    {
+      "kind": "figure",
+      "match": "in the following observation table",
+      "note": "the u-v observation table is an image and its values are lost in the indexed text; the sub-parts analyse it"
+    },
+    {
+      "kind": "figure",
+      "match": "Study the following circuit",
+      "note": "the circuit diagram is an image and is lost in the indexed text; the sub-parts require its resistor values"
+    },
+    {
+      "kind": "figure",
       "match": "Balance the following chemical equations",
       "note": "the equations to balance are printed as images (labels like Sunlight/Chlorophyll survived the scan) — question is unusable without them"
     },

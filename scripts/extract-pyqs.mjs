@@ -36,7 +36,7 @@ function cleanPage(t) {
 /** Parse "Section X – Questions No. N1 to N2 ... carries/carrying M marks" rules. */
 function parseSectionMarks(text) {
   const marksByQ = {}
-  const re = /Section\s+([A-E])\s*[–—-]\s*Questions\s*(?:No\.?|number)?\s*(\d{1,2})\s*to\s*(\d{1,2})[\s\S]{0,220}?carr\w*\s*(\d{1,2})\s*marks?/g
+  const re = /Section\s+([A-E])\s*(?:[–—-]\s*)?Questions\s*(?:No\.?|number)?\s*(\d{1,2})\s*to\s*(\d{1,2})[\s\S]{0,220}?carr\w*\s*(\d{1,2})\s*marks?/gi
   for (const m of text.matchAll(re)) {
     const [, , from, to, marks] = m
     for (let q = Number(from); q <= Number(to); q++) marksByQ[q] = Number(marks)
