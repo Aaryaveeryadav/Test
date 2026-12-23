@@ -84,7 +84,8 @@
         "pH scale",
         "family of salts",
         "soda",
-        "bleach"
+        "bleach",
+        "chlor-alkali"
       ]
     },
     {
@@ -179,7 +180,8 @@
         "electron-dot",
         "benzene",
         "oxidising",
-        "conversion of ethanol"
+        "conversion of ethanol",
+        "homologue"
       ]
     },
     {
@@ -335,7 +337,13 @@
         "vas deferens",
         "oviduct",
         "foetus",
-        "family planning"
+        "family planning",
+        "spores",
+        "bread mould",
+        "plasmodium",
+        "leishmania",
+        "uterine",
+        "disc embedded"
       ]
     },
     {
@@ -485,7 +493,9 @@
         "power supply",
         "wire of length",
         "heating element",
-        "diameters"
+        "diameters",
+        "filament",
+        "heater"
       ]
     },
     {

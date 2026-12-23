@@ -1,0 +1,18 @@
+{
+  "Q4": [
+    "note",
+    "option (B) is missing and option (D) is cut mid-word at the source scan"
+  ],
+  "Q9": [
+    "note",
+    "the question stem is truncated at the source scan — only 'are :' survives; the options list metal–oxide pairs (Mn/MnO, Al/Al O, Fe/Fe O, Mg/MgO)"
+  ],
+  "Q29": [
+    "figure",
+    "the '29.' marker was absent at the source scan and is restored in the fixture; the experimental set-up diagram is an image lost in the indexed text"
+  ],
+  "Q32": [
+    "note",
+    "the question stem is truncated at the source scan — only its tail ('statement explaining its role in case of accidental leakage of electric appliances') survives, almost certainly the earth-wire/safety-device question; the '32.' marker was absent and is restored in the fixture"
+  ]
+}
