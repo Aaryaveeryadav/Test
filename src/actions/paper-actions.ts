@@ -24,8 +24,8 @@ import type { ActionState } from '@/lib/types'
  * paper — if no suitable approved questions exist, the builder says so.
  */
 
-const ALLOWED_COUNTS = [5, 8, 10]
-const ALLOWED_DURATIONS = [15, 30, 45]
+const ALLOWED_COUNTS = [10, 15, 20, 25, 30, 40, 50]
+const ALLOWED_DURATIONS = [15, 30, 45, 60, 90, 120]
 const ALLOWED_DIFFICULTY = ['mixed', 'easy', 'medium', 'hard']
 const ALLOWED_TAGS = ['important', 'revisit', 'exam']
 
@@ -33,13 +33,13 @@ export async function createPaper(_prev: ActionState, formData: FormData): Promi
   const profile = await requireRole('student')
   const subjectId = str(formData, 'subject_id')
   const chapterIds = formData.getAll('chapter_ids').map((c) => String(c)).filter(Boolean)
-  const count = Number(str(formData, 'count') || '8')
+  const count = Number(str(formData, 'count') || '20')
   const duration = Number(str(formData, 'duration') || '30')
   const difficulty = str(formData, 'difficulty') || 'mixed'
   const includeAi = bool(formData, 'include_ai')
 
-  if (!ALLOWED_COUNTS.includes(count)) return { error: 'Pick a paper length of 5, 8 or 10 questions.' }
-  if (!ALLOWED_DURATIONS.includes(duration)) return { error: 'Pick a duration of 15, 30 or 45 minutes.' }
+  if (!ALLOWED_COUNTS.includes(count)) return { error: 'Pick a paper length between 10 and 50 questions.' }
+  if (!ALLOWED_DURATIONS.includes(duration)) return { error: 'Pick a duration of 15, 30, 45, 60, 90 or 120 minutes.' }
   if (!ALLOWED_DIFFICULTY.includes(difficulty)) return { error: 'Unknown difficulty.' }
 
   const ctx = await getStudentContext(profile)
@@ -67,14 +67,14 @@ export async function createPaper(_prev: ActionState, formData: FormData): Promi
       .eq('kind', 'practice_question')
       .eq('status', 'published')
       .order('created_at', { ascending: false })
-      .limit(60),
+      .limit(150),
     admin
       .from('pyqs')
       .select('id, year, exam, question_no, question_text, answer_text, marks, chapter_id, chapters(number)')
       .eq('subject_id', subjectId)
       .eq('status', 'active')
       .order('year', { ascending: false })
-      .limit(60)
+      .limit(300)
   ])
 
   const candidates: PaperCandidate[] = []
@@ -121,7 +121,9 @@ export async function createPaper(_prev: ActionState, formData: FormData): Promi
   // ---- AI fill (local model, grounded in approved material, clearly labelled)
   let aiCandidates: PaperCandidate[] = []
   const approvedAvailable = candidates.length
-  const aiSlots = includeAi ? Math.max(0, count - approvedAvailable) : 0
+  // Online model fill is bounded (latency budget); the offline builder has no
+  // such cap — approved material fills whatever the model could not.
+  const aiSlots = includeAi ? Math.min(30, Math.max(0, count - approvedAvailable)) : 0
   if (aiSlots > 0) {
     const topicTitles = selectedChapters
       .flatMap((c) => c.topics.map((t) => t.title))
@@ -157,7 +159,7 @@ export async function createPaper(_prev: ActionState, formData: FormData): Promi
           keyText: q.model_answer || null,
           keyStatus: 'ai_generated' as const,
           explanation: q.explanation || null,
-          marks: null,
+          marks: q.marks ?? null,
           chapterNumber: 99, // AI fill always sorts after approved questions
           provenance: gen.offline ? 'built offline from your approved material' : null
         }

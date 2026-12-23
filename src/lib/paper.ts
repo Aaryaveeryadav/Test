@@ -102,7 +102,10 @@ export function selectPaperQuestions(
     const mcqOk = validateMcq(c.options, c.correctIndex)
     const keyOk = Boolean(c.keyText && c.keyText.trim())
     const autoGradable = c.sourceType === 'ai' ? mcqOk || keyOk : c.sourceType === 'pyq' ? keyOk : false
-    const marksFromSource = c.sourceType !== 'ai' && typeof c.marks === 'number' && c.marks > 0
+    // Board/teacher questions carry their own printed marks; the offline
+    // builder suggests 1 mark for MCQ shapes and 2 for theory — both are
+    // "from source" in the sense that they are set deliberately, not defaulted.
+    const marksFromSource = typeof c.marks === 'number' && c.marks > 0
 
     questions.push({
       sourceType: c.sourceType,
