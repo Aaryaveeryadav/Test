@@ -15,14 +15,14 @@
 | --- | --- |
 | Questions | 39 |
 | Rows | 39 |
-| Chapter-mapped | 39 |
-| Unmapped (chapter_id null) | 0 |
+| Chapter-mapped | 38 |
+| Unmapped (chapter_id null) | 1 |
 | Marks total | 80 (paper total: 80) |
 
 | Chapter | Questions |
 | --- | --- |
 | Ch 3 — Metals and Non-metals | 6 |
-| Ch 1 — Chemical Reactions and Equations | 4 |
+| Ch 1 — Chemical Reactions and Equations | 3 |
 | Ch 7 — How do Organisms Reproduce? | 4 |
 | Ch 5 — Life Processes | 3 |
 | Ch 6 — Control and Coordination | 3 |
@@ -41,14 +41,14 @@ Keyword-scored against the 13 canonical chapters (`ingest/pyqs/chapter-map.json`
 
 - **Q9** → Ch 7 — How do Organisms Reproduce? (score 6 vs runner-up 4)
 - **Q21** → Ch 1 — Chemical Reactions and Equations (score 3 vs runner-up 2)
-- **Q28** → Ch 1 — Chemical Reactions and Equations (score 6 vs runner-up 4)
+- **Q28** → Ch null (score 6 vs runner-up 6)
 - **Q34** → Ch 4 — Carbon and its Compounds (score 14 vs runner-up 9)
 
 ## Review notes
 
-- **Q1** (✖ figure): the question stem references a printed figure that is not in the indexed text
+- **Q1** (✖ figure): the question depends on a printed figure that is not in the indexed text
 - **Q10** (✖ figure): the question stem references a printed figure that is not in the indexed text
-- **Q11** (✖ figure): the question stem references a printed figure that is not in the indexed text
+- **Q11** (✖ figure): the question depends on a printed figure that is not in the indexed text
 - **Q12** (✖ figure): the refractive-index symbols are printed as images and are lost in the indexed text; the options are missing
 - **Q21** (✖ figure): the equations to balance are printed as images (labels like Sunlight/Chlorophyll survived the scan) — question is unusable without them
 - **Q22** (⚠ minor): structural formulas partially lost in OCR (bond-line drawings reduced to letter runs)
@@ -59,14 +59,14 @@ Keyword-scored against the 13 canonical chapters (`ingest/pyqs/chapter-map.json`
 - **Q28** (✖ figure): the printed diagram/set-up is not in the indexed text
 - **Q32** (✖ figure): text is garbled at the source scan (formula/table region lost) — excluded from student flows
 - **Q34** (ℹ note): internal choice: alternatives kept inline in one row, as printed
-- **Q35** (✖ figure): the question stem references a printed figure that is not in the indexed text
+- **Q35** (✖ figure): the question depends on a printed figure that is not in the indexed text
 - **Q36** (ℹ note): internal choice: alternatives kept inline in one row, as printed
 - **Q37** (ℹ note): internal choice: alternatives kept inline in one row, as printed
 - **Q38** (ℹ note): internal choice: alternatives kept inline in one row, as printed
-- **Q39** (ℹ note): internal choice: alternatives kept inline in one row, as printed
+- **Q39** (✖ figure): the question depends on a printed figure that is not in the indexed text
 
 
-✖ **figure-flagged rows** (Q1, Q10, Q11, Q12, Q21, Q23, Q28, Q32, Q35) are unusable without their printed diagrams. Recommended: insert with status `archived`. **Decision needed per set.**
+✖ **figure-flagged rows** (Q1, Q10, Q11, Q12, Q21, Q23, Q28, Q32, Q35, Q39) are unusable without their printed diagrams. Recommended: insert with status `archived`. **Decision needed per set.**
 
 
 ## Insert mapping (for authorization)
@@ -88,7 +88,7 @@ Each row would insert into `pyqs` via `scripts/insert-pyqs.mjs` (same effect as 
 ## Full listing (verbatim)
 
 ### Q1 · Section A · 1 mark · Ch 3 — Metals and Non-metals
-> ✖ figure: the question stem references a printed figure that is not in the indexed text
+> ✖ figure: the question depends on a printed figure that is not in the indexed text
 
 
 ```
@@ -193,7 +193,7 @@ Figure A Figure B
 ```
 
 ### Q11 · Section A · 1 mark · Ch 11 — Electricity
-> ✖ figure: the question stem references a printed figure that is not in the indexed text
+> ✖ figure: the question depends on a printed figure that is not in the indexed text
 
 
 ```
@@ -377,7 +377,7 @@ two types of reactions mentioning the name of the reactant(s) and
 the product(s) involved in the reactions.
 ```
 
-### Q28 · Section C · 3 marks · Ch 1 — Chemical Reactions and Equations
+### Q28 · Section C · 3 marks · Ch null
 > ✖ figure: the printed diagram/set-up is not in the indexed text
 
 
@@ -475,7 +475,7 @@ double bond and four carbon atoms in its one molecule.
 ```
 
 ### Q35 · Section D · 5 marks · Ch 12 — Magnetic Effects of Electric Current
-> ✖ figure: the question stem references a printed figure that is not in the indexed text
+> ✖ figure: the question depends on a printed figure that is not in the indexed text
 
 
 ```
@@ -563,7 +563,7 @@ mother’s blood ? Explain.
 ```
 
 ### Q39 · Section E · 4 marks · Ch 10 — The Human Eye and the Colourful World
-> ℹ note: internal choice: alternatives kept inline in one row, as printed
+> ✖ figure: the question depends on a printed figure that is not in the indexed text
 
 
 ```

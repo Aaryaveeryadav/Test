@@ -39,28 +39,29 @@
 
 Keyword-scored against the 13 canonical chapters (`ingest/pyqs/chapter-map.json`); the winning chapter had to beat the runner-up by ≥15%. Borderline rows worth a human glance:
 
+- **Q21** → Ch 1 — Chemical Reactions and Equations (score 5 vs runner-up 3)
 - **Q30** → Ch 7 — How do Organisms Reproduce? (score 12 vs runner-up 10)
 - **Q35** → Ch 4 — Carbon and its Compounds (score 14 vs runner-up 9)
 
 ## Review notes
 
-- **Q3** (✖ figure): the question stem references a printed figure that is not in the indexed text
+- **Q3** (✖ figure): the question depends on a printed figure that is not in the indexed text
 - **Q7** (✖ figure): the question stem references a printed figure that is not in the indexed text
-- **Q12** (✖ figure): the question stem references a printed figure that is not in the indexed text
+- **Q12** (✖ figure): the question depends on a printed figure that is not in the indexed text
 - **Q14** (✖ figure): the refractive-index symbols are printed as images and are lost in the indexed text; the options are missing
 - **Q24** (ℹ note): internal choice: alternatives kept inline in one row, as printed
 - **Q25** (ℹ note): internal choice: alternatives kept inline in one row, as printed
 - **Q27** (ℹ note): internal choice: alternatives kept inline in one row, as printed
 - **Q30** (⚠ minor): subscripts lost by OCR (e.g. Al₂O₃ → "Al O ", H₂SO₄ → "H SO ", F₁ → "F generation")
-- **Q34** (✖ figure): the question stem references a printed figure that is not in the indexed text
+- **Q34** (✖ figure): the question depends on a printed figure that is not in the indexed text
 - **Q35** (ℹ note): internal choice: alternatives kept inline in one row, as printed
 - **Q36** (ℹ note): internal choice: alternatives kept inline in one row, as printed
 - **Q37** (ℹ note): internal choice: alternatives kept inline in one row, as printed
-- **Q38** (ℹ note): internal choice: alternatives kept inline in one row, as printed
+- **Q38** (✖ figure): the question depends on a printed figure that is not in the indexed text
 - **Q39** (ℹ note): internal choice: alternatives kept inline in one row, as printed
 
 
-✖ **figure-flagged rows** (Q3, Q7, Q12, Q14, Q34) are unusable without their printed diagrams. Recommended: insert with status `archived`. **Decision needed per set.**
+✖ **figure-flagged rows** (Q3, Q7, Q12, Q14, Q34, Q38) are unusable without their printed diagrams. Recommended: insert with status `archived`. **Decision needed per set.**
 
 
 ## Insert mapping (for authorization)
@@ -101,7 +102,7 @@ The body of human beings works within the pH range of :
 ```
 
 ### Q3 · Section A · 1 mark · Ch 3 — Metals and Non-metals
-> ✖ figure: the question stem references a printed figure that is not in the indexed text
+> ✖ figure: the question depends on a printed figure that is not in the indexed text
 
 
 ```
@@ -201,7 +202,7 @@ drawn by the bulb from the supply is 500 mA, the power of the bulb is :
 ```
 
 ### Q12 · Section A · 1 mark · Ch 11 — Electricity
-> ✖ figure: the question stem references a printed figure that is not in the indexed text
+> ✖ figure: the question depends on a printed figure that is not in the indexed text
 
 
 ```
@@ -422,7 +423,7 @@ concentration of these chemicals found in our bodies.
 ```
 
 ### Q34 · Section D · 5 marks · Ch 12 — Magnetic Effects of Electric Current
-> ✖ figure: the question stem references a printed figure that is not in the indexed text
+> ✖ figure: the question depends on a printed figure that is not in the indexed text
 
 
 ```
@@ -511,7 +512,7 @@ mother’s blood ? Explain.
 ```
 
 ### Q38 · Section E · 4 marks · Ch 10 — The Human Eye and the Colourful World
-> ℹ note: internal choice: alternatives kept inline in one row, as printed
+> ✖ figure: the question depends on a printed figure that is not in the indexed text
 
 
 ```

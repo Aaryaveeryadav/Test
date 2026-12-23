@@ -1,0 +1,6 @@
+{
+  "Q11": ["note", "option (D) is garbled at the source scan — the value after 'at a distance' (f/2) is lost"],
+  "Q12": ["note", "option (B) is partially garbled at the source scan — only its trailing words 'of red light.' survive"],
+  "Q26": ["figure", "the question stem is truncated at the source scan — only its second half survived ('square ABCD as shown ...'); the '26.' marker was absent there and is restored in the fixture to keep numbering aligned"],
+  "Q35": ["figure", "alternative (b)(ii) is garbled at the source scan — the mirror's focal length and object distance are lost; alternative (a) also needs ray diagrams, so both alternatives are figure-dependent"]
+}
