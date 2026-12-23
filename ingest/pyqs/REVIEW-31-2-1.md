@@ -40,27 +40,28 @@
 Keyword-scored against the 13 canonical chapters (`ingest/pyqs/chapter-map.json`); the winning chapter had to beat the runner-up by ≥15%. Borderline rows worth a human glance:
 
 - **Q17** → Ch 3 — Metals and Non-metals (score 7 vs runner-up 4)
+- **Q21** → Ch 1 — Chemical Reactions and Equations (score 5 vs runner-up 3)
 - **Q34** → Ch 4 — Carbon and its Compounds (score 14 vs runner-up 9)
 
 ## Review notes
 
-- **Q2** (✖ figure): the question stem references a printed figure that is not in the indexed text
+- **Q2** (✖ figure): the question depends on a printed figure that is not in the indexed text
 - **Q8** (✖ figure): the question stem references a printed figure that is not in the indexed text
 - **Q11** (✖ figure): the refractive-index symbols are printed as images and are lost in the indexed text; the options are missing
-- **Q15** (✖ figure): the question stem references a printed figure that is not in the indexed text
+- **Q15** (✖ figure): the question depends on a printed figure that is not in the indexed text
 - **Q22** (⚠ minor): structural formulas partially lost in OCR (bond-line drawings reduced to letter runs)
 - **Q24** (ℹ note): internal choice: alternatives kept inline in one row, as printed
 - **Q25** (ℹ note): internal choice: alternatives kept inline in one row, as printed
 - **Q27** (ℹ note): internal choice: alternatives kept inline in one row, as printed
 - **Q34** (ℹ note): internal choice: alternatives kept inline in one row, as printed
 - **Q35** (ℹ note): internal choice: alternatives kept inline in one row, as printed
-- **Q36** (✖ figure): the question stem references a printed figure that is not in the indexed text
+- **Q36** (✖ figure): the question depends on a printed figure that is not in the indexed text
 - **Q37** (ℹ note): internal choice: alternatives kept inline in one row, as printed
 - **Q38** (ℹ note): internal choice: alternatives kept inline in one row, as printed
-- **Q39** (ℹ note): internal choice: alternatives kept inline in one row, as printed
+- **Q39** (✖ figure): the question depends on a printed figure that is not in the indexed text
 
 
-✖ **figure-flagged rows** (Q2, Q8, Q11, Q15, Q36) are unusable without their printed diagrams. Recommended: insert with status `archived`. **Decision needed per set.**
+✖ **figure-flagged rows** (Q2, Q8, Q11, Q15, Q36, Q39) are unusable without their printed diagrams. Recommended: insert with status `archived`. **Decision needed per set.**
 
 
 ## Insert mapping (for authorization)
@@ -89,7 +90,7 @@ which natural gas burns in air is :
 ```
 
 ### Q2 · Section A · 1 mark · Ch 3 — Metals and Non-metals
-> ✖ figure: the question stem references a printed figure that is not in the indexed text
+> ✖ figure: the question depends on a printed figure that is not in the indexed text
 
 
 ```
@@ -219,7 +220,7 @@ drawn by the bulb from the supply is 500 mA, the power of the bulb is :
 ```
 
 ### Q15 · Section A · 1 mark · Ch 11 — Electricity
-> ✖ figure: the question stem references a printed figure that is not in the indexed text
+> ✖ figure: the question depends on a printed figure that is not in the indexed text
 
 
 ```
@@ -471,7 +472,7 @@ Explain.
 ```
 
 ### Q36 · Section D · 5 marks · Ch 12 — Magnetic Effects of Electric Current
-> ✖ figure: the question stem references a printed figure that is not in the indexed text
+> ✖ figure: the question depends on a printed figure that is not in the indexed text
 
 
 ```
@@ -541,7 +542,7 @@ mother’s blood ? Explain.
 ```
 
 ### Q39 · Section E · 4 marks · Ch 10 — The Human Eye and the Colourful World
-> ℹ note: internal choice: alternatives kept inline in one row, as printed
+> ✖ figure: the question depends on a printed figure that is not in the indexed text
 
 
 ```

@@ -53,7 +53,7 @@
       "chapter_score": 6,
       "runner_up_score": 0,
       "flag": "figure",
-      "flag_note": "the question stem references a printed figure that is not in the indexed text",
+      "flag_note": "the question depends on a printed figure that is not in the indexed text",
       "question_text": "The warning sign shown in the given figure must invariably be\ndisplayed/pasted on the containers which contain hydroxide of :\n(A) Aluminium (B) Calcium\n(C) Sodium (D) Magnesium"
     },
     {
@@ -92,7 +92,7 @@
       "question_no": "Q5",
       "marks": 1,
       "chapter_number": 3,
-      "chapter_score": 8,
+      "chapter_score": 16,
       "runner_up_score": 0,
       "flag": null,
       "flag_note": null,
@@ -120,7 +120,7 @@
       "question_no": "Q7",
       "marks": 1,
       "chapter_number": 5,
-      "chapter_score": 4,
+      "chapter_score": 10,
       "runner_up_score": 0,
       "flag": null,
       "flag_note": null,
@@ -190,7 +190,7 @@
       "question_no": "Q12",
       "marks": 1,
       "chapter_number": 9,
-      "chapter_score": 10,
+      "chapter_score": 12,
       "runner_up_score": 0,
       "flag": null,
       "flag_note": null,
@@ -235,7 +235,7 @@
       "chapter_score": 7,
       "runner_up_score": 0,
       "flag": "figure",
-      "flag_note": "the question stem references a printed figure that is not in the indexed text",
+      "flag_note": "the question depends on a printed figure that is not in the indexed text",
       "question_text": "Four identical resistors of 12 each are connected in series to form a\nsquare ABCD as shown in the figure. The resistance of the network\nbetween the two points 1 and 2 is :\n(A) 48 (B)\n(C) 9 (D)"
     },
     {
@@ -317,7 +317,7 @@
       "marks": 2,
       "chapter_number": 1,
       "chapter_score": 5,
-      "runner_up_score": 0,
+      "runner_up_score": 3,
       "flag": null,
       "flag_note": null,
       "question_text": "(a) In common practice silver is recovered from silver nitrate solution\nby the use of copper metal. Name the type of reaction that takes\nplace in this process and give the chemical equation of the reaction\ninvolved.\n(b) Name the method used for refining silver."
@@ -400,7 +400,7 @@
       "question_no": "Q27",
       "marks": 3,
       "chapter_number": 1,
-      "chapter_score": 19,
+      "chapter_score": 21,
       "runner_up_score": 0,
       "flag": "note",
       "flag_note": "internal choice: alternatives kept inline in one row, as printed",
@@ -526,10 +526,10 @@
       "question_no": "Q36",
       "marks": 5,
       "chapter_number": 12,
-      "chapter_score": 33,
+      "chapter_score": 35,
       "runner_up_score": 0,
       "flag": "figure",
-      "flag_note": "the question stem references a printed figure that is not in the indexed text",
+      "flag_note": "the question depends on a printed figure that is not in the indexed text",
       "question_text": "(a) The given figure shows the current passing through the straight\nconductor XY.\n(i) Copy the diagram and draw the magnetic field lines when\ncurrent flows from conductor X to Y.\n(ii) Name and state the rule used in determining the direction of\nthe magnetic field lines in the situation given above.\n(iii) State Fleming’s left hand rule. Using this rule, determine\nthe direction of force applied on an electron entering a\nuniform magnetic field as shown in the figure.\nOR\n(b) (i) Define the term solenoid. Draw the pattern of the magnetic\nfield lines in and around a current carrying straight\nsolenoid. Mark on the pattern the (i) direction of current,\n(ii) direction of field lines near the ends of the solenoid, and\n(iii) region where the magnetic field is uniform.\n(ii) How would you make an electromagnet using a current\ncarrying solenoid ?\nThe following questions are source-based/case-based questions. Read the case"
     },
     {
@@ -570,8 +570,8 @@
       "chapter_number": 10,
       "chapter_score": 16,
       "runner_up_score": 6,
-      "flag": "note",
-      "flag_note": "internal choice: alternatives kept inline in one row, as printed",
+      "flag": "figure",
+      "flag_note": "the question depends on a printed figure that is not in the indexed text",
       "question_text": "A person allowed a narrow beam of white light from the sun to enter a\ndark room through a small aperture and placed a glass prism in its path\nin such a manner that the beam falls on the face AB of the prism as\nshown in the figure.\nA screen S is placed on the other side of the prism, facing AC. On turning\nthe prism slowly, a beautiful band of colours is obtained on the screen. It\nis the spectrum of sunlight.\n(a) Name the phenomenon due to which a prism splits the incident\nwhite light into a band of colours.\n(b) State the reason of getting a band of seven colours in the above\ncase.\n(c) (i) Explain with the help of a labelled ray diagram, an\nexperimental arrangement to show the recombination of the\nspectrum of white light.\nOR\n(c) (ii) Draw a labelled ray diagram to show the formation of a\nrainbow."
     }
   ]

@@ -81,7 +81,10 @@
         "antacid",
         "tooth decay",
         "electrolysis of brine",
-        "pH scale"
+        "pH scale",
+        "family of salts",
+        "soda",
+        "bleach"
       ]
     },
     {
@@ -132,7 +135,9 @@
         "anion",
         "cation",
         "granulated zinc",
-        "sodium zincate"
+        "sodium zincate",
+        "brass",
+        "copper"
       ]
     },
     {
@@ -225,7 +230,14 @@
         "muscle cells",
         "living organisms",
         "enzyme",
-        "enzymes"
+        "enzymes",
+        "veins",
+        "arteries",
+        "capillaries",
+        "amoeba",
+        "paramoecium",
+        "cuscuta",
+        "parasitic"
       ]
     },
     {
@@ -266,7 +278,9 @@
         "stimulus",
         "coordination",
         "nerve",
-        "nerves"
+        "nerves",
+        "pollen tube",
+        "chemotropism"
       ]
     },
     {
@@ -353,7 +367,8 @@
         "inheritance",
         "genetic",
         "variations",
-        "variation"
+        "variation",
+        "sex chromosome"
       ]
     },
     {
@@ -423,7 +438,9 @@
         "power of accommodation",
         "cornea",
         "aqueous humor",
-        "crystalline lens"
+        "crystalline lens",
+        "scatters",
+        "scatter"
       ]
     },
     {
@@ -458,7 +475,9 @@
         "electricity bill",
         "1 watt",
         "electric bulb",
-        "power supply"
+        "power supply",
+        "wire of length",
+        "heating element"
       ]
     },
     {

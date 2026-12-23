@@ -23,6 +23,36 @@
     },
     {
       "kind": "figure",
+      "match": "Consider the following chemical equation",
+      "note": "the chemical equation to balance is an image lost in the indexed text"
+    },
+    {
+      "kind": "figure",
+      "match": "Absolute refractive index",
+      "note": "the refractive-index values/symbols are printed as images and are lost in the indexed text; the options are missing"
+    },
+    {
+      "kind": "figure",
+      "match": "the figure given below|in the given figure|as shown",
+      "note": "the question depends on a printed figure that is not in the indexed text"
+    },
+    {
+      "kind": "figure",
+      "match": "structures of some hydrocarbons",
+      "note": "the hydrocarbon structures (the substance of the question) are printed as images and are lost in the indexed text"
+    },
+    {
+      "kind": "figure",
+      "match": "Study the following cases",
+      "note": "the cases (i)-(iv) are printed as images and are lost in the indexed text; the options reference them"
+    },
+    {
+      "kind": "figure",
+      "match": "entry of a positive charge",
+      "note": "the three diagrams showing a positive charge entering a magnetic field are images and are lost in the indexed text"
+    },
+    {
+      "kind": "figure",
       "match": "Balance the following chemical equations",
       "note": "the equations to balance are printed as images (labels like Sunlight/Chlorophyll survived the scan) — question is unusable without them"
     },
@@ -68,12 +98,12 @@
     },
     {
       "kind": "minor",
-      "match": "CuSO  |Na CO|FeSO |CaSO",
+      "match": "CuSO|Na CO|FeSO|CaSO|Na SO|K SO|MgSO|NaNO|CaCO|MgCl|Fe O|H SO|C H |Al O",
       "note": "chemical formula subscripts lost by OCR in the options"
     },
     {
       "kind": "note",
-      "match": "(^|\n)\\s*OR\\s*(\n|$)",
+      "match": "\\bOR\\b",
       "note": "internal choice: alternatives kept inline in one row, as printed"
     }
   ]

@@ -16,7 +16,7 @@
  * Usage: node scripts/extract-pyqs.mjs ingest/pyqs/set-31-1-1.json [out.json]
  */
 
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 
 const DEVANAGARI = /[\u0900-\u097F]/
 
@@ -106,6 +106,16 @@ function main() {
   const paper = JSON.parse(readFileSync(inputPath, 'utf8'))
   const mapCfg = JSON.parse(readFileSync(new URL('../ingest/pyqs/chapter-map.json', import.meta.url), 'utf8'))
   const flagCfg = JSON.parse(readFileSync(new URL('../ingest/pyqs/flag-patterns.json', import.meta.url), 'utf8'))
+  // Per-set overrides (flags-<set>.json): { "Q36": ["figure", "note"] } win over patterns.
+  const flagOverrides = new Map()
+  try {
+    const overridePath = new URL(`../ingest/pyqs/flags-${paper.set}.json`, import.meta.url)
+    if (existsSync(overridePath)) {
+      for (const [qno, [kind, note]] of Object.entries(JSON.parse(readFileSync(overridePath, 'utf8')))) {
+        flagOverrides.set(qno, [kind, note])
+      }
+    }
+  } catch { /* no overrides for this set */ }
 
   const englishPages = paper.pages.filter((p) => p.t && !DEVANAGARI.test(p.t))
   const text = englishPages.map((p) => cleanPage(p.t)).join('\n')
@@ -152,7 +162,9 @@ function main() {
     const body = finishQuestion(q)
     if (!body) continue
     const marks = marksByQ[q.no] ?? null
-    const scored = chapterScores(body.toLowerCase()).sort((a, b) => b.score - a.score)
+    // Newline-normalize: printed papers wrap lines mid-phrase, so a keyword
+    // like "baking soda" can be split across a line break ("baking\nsoda").
+    const scored = chapterScores(body.toLowerCase().replace(/\n/g, ' ')).sort((a, b) => b.score - a.score)
     const top = scored[0]
     const chapterNumber = top && (scored.length === 1 || top.score >= scored[1].score * 1.15) ? top.number : null
     if (chapterNumber !== null) mapped++
@@ -160,11 +172,18 @@ function main() {
     // (review renderer, insert archive rule) agree on per-question caveats.
     let flag = null
     let flagNote = null
-    for (const pat of flagCfg.patterns) {
-      if (new RegExp(pat.match).test(body)) {
-        flag = pat.kind
-        flagNote = pat.note
-        break
+    if (flagOverrides.has(`Q${q.no}`)) {
+      ;[flag, flagNote] = flagOverrides.get(`Q${q.no}`)
+    } else {
+      // Match on whitespace-collapsed text: printed line wraps would otherwise
+      // hide phrases like "entry of a\npositive charge" from literal-space patterns.
+      const flat = body.replace(/\s+/g, ' ')
+      for (const pat of flagCfg.patterns) {
+        if (new RegExp(pat.match).test(flat)) {
+          flag = pat.kind
+          flagNote = pat.note
+          break
+        }
       }
     }
     rows.push({
