@@ -21,6 +21,12 @@ const set = setMatch ? setMatch[1] : 'set'
 // Fixture-derived paper identity: first sentence of the fixture `source` field
 // (Q.P. Code + series + verification note) plus the exam label.
 const fixture = fixturePath ? JSON.parse(readFileSync(fixturePath, 'utf8')) : null
+const isCaseBank = fixture?.format === 'case-bank'
+const marksLine = isCaseBank
+  ? 'Marks: each case offers five 1-mark sub-questions ("answer any four") = 4 marks per case. Printed Answer Keys at the source are **not extracted**.'
+  : "Marks come from the paper's own section instructions (A 1×20, B 2×6, C 3×7, D 5×3, E 4×3 = 80 ✓)."
+const answersClause = isCaseBank ? ' — the printed answer keys are not loaded' : ' — the question paper has no printed answers'
+const paperTotal = isCaseBank ? `${out.stats.rows} cases × 4` : 'paper total: 80'
 const identityLine = fixture
   ? `${fixture.source.split(').')[0]}). Exam label: **${fixture.exam_label || 'Board Exam'}**.`
   : `CBSE Class X Science (086), Q.P. Code ${set.replace(/-/g, '/')}, Series 1GEFH (Feb 2025 exam series; year recorded as **${out.stats.year}**).`
@@ -74,7 +80,7 @@ let md = `# PYQ extraction review — Science, set ${set} (CBSE year ${out.stats
 - Source: indexed \`document_pages\` of document \`${out.rows[0].document_id}\` ("${out.stats.paper}", uploaded 2026-12-20).
 - Paper identity: ${identityLine}
 - Language: **English pages only** (odd pages of the bilingual paper; Hindi mirror pages skipped). Automated scan: zero Devanagari / Gurmukhi / private-use characters in the extracted rows.
-- Method: deterministic parser (\`scripts/extract-pyqs.mjs\`), no AI generation. Question text is **verbatim** from the indexed pages (whitespace collapsed, page headers/footers removed). Marks come from the paper's own section instructions (A 1×20, B 2×6, C 3×7, D 5×3, E 4×3 = 80 ✓). Nothing invented: no options rewritten, no subscripts restored, no answers added (answer_text stays NULL — the question paper has no printed answers).
+- Method: deterministic parser (\`scripts/extract-pyqs.mjs\`), no AI generation. Question text is **verbatim** from the indexed pages (whitespace collapsed, page headers/footers removed). ${marksLine} Nothing invented: no options rewritten, no subscripts restored, no answers added (answer_text stays NULL${answersClause}).
 
 ## Extraction stats
 
@@ -84,7 +90,7 @@ let md = `# PYQ extraction review — Science, set ${set} (CBSE year ${out.stats
 | Rows | ${out.stats.rows} |
 | Chapter-mapped | ${out.stats.chapter_mapped} |
 | Unmapped (chapter_id null) | ${out.stats.unmapped} |
-| Marks total | ${out.stats.marks_total} (paper total: 80) |
+| Marks total | ${out.stats.marks_total} (${paperTotal}) |
 
 | Chapter | Questions |
 | --- | --- |

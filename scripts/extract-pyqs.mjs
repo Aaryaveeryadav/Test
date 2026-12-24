@@ -81,6 +81,42 @@ function extractQuestions(text) {
   return questions
 }
 
+/** Parse a case-study question bank (fixture "format": "case-bank"): no sections —
+ *  each sequential "N." heading starts a case row ("answer any four questions
+ *  from N.1 to N.5"); "N.M" sub-questions stay verbatim inside the case row;
+ *  printed Answer-Key blocks are skipped. */
+function extractCaseBank(text) {
+  const lines = text.split('\n')
+  const questions = []
+  let current = null
+  let seen = 0
+  let inAnswerKey = false
+  for (const raw of lines) {
+    const line = raw.replace(/[ \t]+/g, ' ').trim()
+    if (!line) continue
+    const cm = line.match(/^(\d{1,2})\.\s+(.*)$/)
+    if (cm && Number(cm[1]) === seen + 1) {
+      seen = Number(cm[1])
+      inAnswerKey = false
+      current = { no: seen, lines: [cm[2]] }
+      questions.push(current)
+      continue
+    }
+    if (!current) continue // front matter before case 1
+    if (inAnswerKey) continue
+    if (
+      /^(Answer|Key)\b/.test(line) ||
+      /^\d{1,2}\.\d\s*[-–:(]/.test(line) ||
+      /^\d{1,2}\.\d\s*\([a-d]\)/.test(line)
+    ) {
+      inAnswerKey = true
+      continue
+    }
+    current.lines.push(line)
+  }
+  return questions
+}
+
 function finishQuestion(q) {
   // Strip trailing printed marks digits ("function. 2", "? 1 1") but keep
   // genuine values: after : or = ("2 : 1"), or after value words (pH, no., code).
@@ -120,7 +156,10 @@ function main() {
   const englishPages = paper.pages.filter((p) => p.t && !DEVANAGARI.test(p.t))
   const text = englishPages.map((p) => cleanPage(p.t)).join('\n')
   const marksByQ = parseSectionMarks(text)
-  const questions = extractQuestions(text)
+  // Case-bank mode (fixture "format": "case-bank"): CBSE case-study question
+  // banks have no sections; each numbered case is one row worth case_marks (4).
+  const isCaseBank = paper.format === 'case-bank'
+  const questions = isCaseBank ? extractCaseBank(text) : extractQuestions(text)
 
   // Chapter mapping: weighted keyword hits (whole-word, case-insensitive,
   // occurrences counted; auto plural variants). Generic words (see GENERIC)
@@ -161,12 +200,20 @@ function main() {
   for (const q of questions) {
     const body = finishQuestion(q)
     if (!body) continue
-    const marks = marksByQ[q.no] ?? null
+    const marks = isCaseBank ? (paper.case_marks ?? 4) : (marksByQ[q.no] ?? null)
     // Newline-normalize: printed papers wrap lines mid-phrase, so a keyword
     // like "baking soda" can be split across a line break ("baking\nsoda").
     const scored = chapterScores(body.toLowerCase().replace(/\n/g, ' ')).sort((a, b) => b.score - a.score)
     const top = scored[0]
-    const chapterNumber = top && (scored.length === 1 || top.score >= scored[1].score * 1.15) ? top.number : null
+    // Fixture-level overrides (chapter_overrides: { "Q5": 13 }) for question-bank
+    // rows whose keyword scores are distorted (doubled OCR text, cross-chapter
+    // word collisions); documented in the REVIEW notes.
+    let chapterNumber
+    if (paper.chapter_overrides && Object.prototype.hasOwnProperty.call(paper.chapter_overrides, `Q${q.no}`)) {
+      chapterNumber = paper.chapter_overrides[`Q${q.no}`]
+    } else {
+      chapterNumber = top && (scored.length === 1 || top.score >= scored[1].score * 1.15) ? top.number : null
+    }
     if (chapterNumber !== null) mapped++
     // Auto-flag from shared patterns (first match wins) so downstream stages
     // (review renderer, insert archive rule) agree on per-question caveats.
