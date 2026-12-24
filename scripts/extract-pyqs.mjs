@@ -36,7 +36,7 @@ function cleanPage(t) {
 /** Parse "Section X – Questions No. N1 to N2 ... carries/carrying M marks" rules. */
 function parseSectionMarks(text) {
   const marksByQ = {}
-  const re = /Section\s+([A-E])\s*(?:[–—-]\s*)?Questions\s*(?:No\.?|number)?\s*(\d{1,2})\s*to\s*(\d{1,2})[\s\S]{0,220}?carr\w*\s*(\d{1,2})\s*marks?/gi
+  const re = /Section\s+([A-E])\s*(?:[–—-]\s*)?Questions\s*(?:No\.?|number)?\s*(\d{1,2})\s*(?:to|and)\s*(\d{1,2})[\s\S]{0,220}?carr\w*\s*(\d{1,2})\s*marks?/gi
   for (const m of text.matchAll(re)) {
     const [, , from, to, marks] = m
     for (let q = Number(from); q <= Number(to); q++) marksByQ[q] = Number(marks)
@@ -190,7 +190,7 @@ function main() {
       document_id: paper.document_id,
       paper_title: paper.title,
       year: paper.year,
-      exam: `Board Exam (set ${paper.set})`,
+      exam: `${paper.exam_label ?? 'Board Exam'} (set ${paper.set})`,
       question_no: `Q${q.no}`,
       marks,
       chapter_number: chapterNumber,

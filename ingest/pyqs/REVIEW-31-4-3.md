@@ -49,7 +49,7 @@ Keyword-scored against the 13 canonical chapters (`ingest/pyqs/chapter-map.json`
 - **Q10** (⚠ minor): subscripts lost by OCR (e.g. Al₂O₃ → "Al O ", H₂SO₄ → "H SO ", F₁ → "F generation")
 - **Q13** (✖ figure): the question depends on a printed figure that is not in the indexed text
 - **Q14** (✖ figure): the refractive-index values/symbols are printed as images and are lost in the indexed text; the options are missing
-- **Q16** (✖ figure): the resistor-combination diagrams are images and are lost in the indexed text; the options reference circuits I-IV
+- **Q16** (✖ figure): the resistor-combination diagrams are images and are lost in the indexed text; the options/sub-parts reference circuits I-IV
 - **Q21** (ℹ note): internal choice: alternatives kept inline in one row, as printed
 - **Q23** (ℹ note): internal choice: alternatives kept inline in one row, as printed
 - **Q30** (⚠ minor): subscripts lost by OCR (e.g. Al₂O₃ → "Al O ", H₂SO₄ → "H SO ", F₁ → "F generation")
@@ -250,7 +250,7 @@ dust particles, the colour of light mainly scattered in that region is :
 ```
 
 ### Q16 · Section A · 1 mark · Ch 11 — Electricity
-> ✖ figure: the resistor-combination diagrams are images and are lost in the indexed text; the options reference circuits I-IV
+> ✖ figure: the resistor-combination diagrams are images and are lost in the indexed text; the options/sub-parts reference circuits I-IV
 
 
 ```
