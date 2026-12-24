@@ -1,0 +1,42 @@
+{
+  "Q1": [
+    "minor",
+    "option formulas lost subscripts at the source scan (CuO + H2, ZnO + C, Na + O2, CH4 + O2)"
+  ],
+  "Q6": [
+    "minor",
+    "the reaction equation is garbled at the source scan (Solvay-style: NaCl + NH3 + H2O + CO2 -> 'A' + NH4Cl); the stem and the four options survive"
+  ],
+  "Q7": [
+    "minor",
+    "the reaction equation is garbled at the source scan (CuO + H2 -> Cu + H2O); the stem and the four statements survive"
+  ],
+  "Q8": [
+    "note",
+    "the four options are lost at the source scan — only the stem survives"
+  ],
+  "Q11": [
+    "figure",
+    "the bread-mould diagram with labelled structures A and B is lost in the indexed text; the options alone do not disambiguate"
+  ],
+  "Q19": [
+    "minor",
+    "Reason reads '1 kWh = 10 joule' — the exponent (10^6) is lost at the source scan"
+  ],
+  "Q23": [
+    "figure",
+    "the printed diagram with labelled parts X and Y is lost in the indexed text; the OR alternative (nervous system) is text-complete"
+  ],
+  "Q31": [
+    "figure",
+    "the circuit diagram (three resistors, meters) is lost in the indexed text; only the '6 V' battery label survives"
+  ],
+  "Q32": [
+    "figure",
+    "the magnetic-field/proton diagram is lost in the indexed text; stray labels 'Magnetic Field / Proton' survive"
+  ],
+  "Q35": [
+    "figure",
+    "both alternatives depend on printed diagrams (alimentary canal with enzymes; heart/lung gas exchange) which are lost in the indexed text; stray label 'A Lung capillaries' survives"
+  ]
+}

@@ -123,6 +123,31 @@
     },
     {
       "kind": "figure",
+      "match": "In bread mould",
+      "note": "the bread-mould diagram with labelled structures A and B is an image lost in the indexed text"
+    },
+    {
+      "kind": "figure",
+      "match": "Study the diagram below",
+      "note": "the referenced diagram (alimentary canal / heart gas exchange) is an image lost in the indexed text"
+    },
+    {
+      "kind": "figure",
+      "match": "Study the following flow chart",
+      "note": "the referenced flow chart (glucose breakdown, blanks A-D) is an image lost in the indexed text"
+    },
+    {
+      "kind": "figure",
+      "match": "Study the following ray diagram",
+      "note": "the referenced ray diagram is an image lost in the indexed text"
+    },
+    {
+      "kind": "figure",
+      "match": "given circuit",
+      "note": "the circuit diagram referenced by the stem is an image lost in the indexed text"
+    },
+    {
+      "kind": "figure",
       "match": "Balance the following chemical equations",
       "note": "the equations to balance are printed as images (labels like Sunlight/Chlorophyll survived the scan) — question is unusable without them"
     },

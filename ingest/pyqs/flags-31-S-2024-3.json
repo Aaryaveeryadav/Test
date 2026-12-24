@@ -1,0 +1,46 @@
+{
+  "Q1": [
+    "note",
+    "near-tie keyword-poor MCQ; 'lead nitrate' would flip live unmapped row 31-4-2 Q34, so left unmapped per zero-drift policy; concept chapter is Chemical Reactions and Equations"
+  ],
+  "Q15": [
+    "note",
+    "'biodegradable' would flip live unmapped rows 31-2-1/2/3 Q16 (non-biodegradable substances MCQ), so left unmapped per zero-drift policy; concept chapter is Our Environment"
+  ],
+  "Q3": [
+    "minor",
+    "option formulas lost subscripts/coefficients at the source scan — options (A) and (C) render identically (CaSO4 hydrate coefficients lost)"
+  ],
+  "Q6": [
+    "minor",
+    "the reaction equation is garbled at the source scan (CuO + H2 -> Cu + H2O); the stem and the four statements survive"
+  ],
+  "Q7": [
+    "minor",
+    "the reaction equation is garbled at the source scan (Solvay-style: NaCl + NH3 + H2O + CO2 -> 'A' + NH4Cl); the stem and the four options survive"
+  ],
+  "Q8": [
+    "note",
+    "the four options are lost at the source scan — only the stem survives"
+  ],
+  "Q18": [
+    "minor",
+    "Reason reads '1 kWh = 10 joule' — the exponent (10^6) is lost at the source scan"
+  ],
+  "Q24": [
+    "figure",
+    "the printed diagram with labelled parts X and Y is lost in the indexed text; the OR alternative (nervous system) is text-complete"
+  ],
+  "Q29": [
+    "figure",
+    "the circuit diagram (three resistors, meters) is lost in the indexed text; only the '6 V' battery label survives"
+  ],
+  "Q32": [
+    "figure",
+    "sub-part (b) depends on the magnetic-field/alpha-particle diagram (lost in the indexed text; stray labels 'Magnetic field / Alpha particle' survive) — without it the field direction is unknown; part (a) is a self-contained drawing task"
+  ],
+  "Q35": [
+    "figure",
+    "alternative (a) needs the glucose-breakdown flow chart (blanks A-D) and alternative (b)(i) needs the leaf cross-section diagram; both are lost in the indexed text"
+  ]
+}

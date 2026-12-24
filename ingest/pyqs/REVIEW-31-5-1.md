@@ -43,7 +43,7 @@ Keyword-scored against the 13 canonical chapters (`ingest/pyqs/chapter-map.json`
 - **Q12** → Ch 9 — Light – Reflection and Refraction (score 16 vs runner-up 12)
 - **Q27** → Ch 1 — Chemical Reactions and Equations (score 6 vs runner-up 4)
 - **Q28** → Ch 1 — Chemical Reactions and Equations (score 5 vs runner-up 4)
-- **Q34** → Ch 2 — Acids, Bases and Salts (score 7 vs runner-up 6)
+- **Q34** → Ch 2 — Acids, Bases and Salts (score 9 vs runner-up 6)
 
 ## Review notes
 

@@ -39,7 +39,6 @@
 
 Keyword-scored against the 13 canonical chapters (`ingest/pyqs/chapter-map.json`); the winning chapter had to beat the runner-up by ≥15%. Borderline rows worth a human glance:
 
-- **Q25** → Ch 10 — The Human Eye and the Colourful World (score 5 vs runner-up 4)
 - **Q27** → Ch 3 — Metals and Non-metals (score 10 vs runner-up 6)
 - **Q28** → Ch 2 — Acids, Bases and Salts (score 13 vs runner-up 7)
 - **Q34** → Ch 3 — Metals and Non-metals (score 25 vs runner-up 13)

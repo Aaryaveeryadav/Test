@@ -85,7 +85,8 @@
         "family of salts",
         "soda",
         "bleach",
-        "chlor-alkali"
+        "chlor-alkali",
+        "gypsum"
       ]
     },
     {
@@ -139,7 +140,9 @@
         "sodium zincate",
         "brass",
         "copper",
-        "gallium"
+        "gallium",
+        "ductility",
+        "electronic configuration"
       ]
     },
     {
@@ -243,7 +246,9 @@
         "amoeba",
         "paramoecium",
         "cuscuta",
-        "parasitic"
+        "parasitic",
+        "respiratory system",
+        "stomatal"
       ]
     },
     {
@@ -286,7 +291,8 @@
         "nerve",
         "nerves",
         "pollen tube",
-        "chemotropism"
+        "chemotropism",
+        "injection of insulin"
       ]
     },
     {
@@ -382,7 +388,8 @@
         "variations",
         "variation",
         "sex chromosome",
-        "newborn"
+        "newborn",
+        "probability"
       ]
     },
     {
@@ -457,7 +464,9 @@
         "scatter",
         "scattered",
         "tyndall",
-        "colour of the sky"
+        "colour of the sky",
+        "triangular glass prism",
+        "formation of a rainbow"
       ]
     },
     {
@@ -532,7 +541,8 @@
         "mcbs",
         "earthing",
         "electromagnet",
-        "domestic electric appliances"
+        "domestic electric appliances",
+        "socket"
       ]
     },
     {
@@ -563,7 +573,8 @@
         "greenhouse",
         "pollutant",
         "ecology",
-        "cloth bags"
+        "cloth bags",
+        "vegetarian"
       ]
     }
   ]
