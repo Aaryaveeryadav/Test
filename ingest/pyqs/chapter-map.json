@@ -138,7 +138,8 @@
         "granulated zinc",
         "sodium zincate",
         "brass",
-        "copper"
+        "copper",
+        "gallium"
       ]
     },
     {
@@ -343,7 +344,8 @@
         "plasmodium",
         "leishmania",
         "uterine",
-        "disc embedded"
+        "disc embedded",
+        "outgrowth"
       ]
     },
     {
@@ -495,7 +497,8 @@
         "heating element",
         "diameters",
         "filament",
-        "heater"
+        "heater",
+        "commercial unit"
       ]
     },
     {
@@ -559,7 +562,8 @@
         "10 percent",
         "greenhouse",
         "pollutant",
-        "ecology"
+        "ecology",
+        "cloth bags"
       ]
     }
   ]

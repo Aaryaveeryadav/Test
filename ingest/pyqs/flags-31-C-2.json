@@ -1,0 +1,26 @@
+{
+  "Q10": [
+    "note",
+    "keyword-poor MCQ (resistance of a wire: options Length / Area of cross-section / Shape / Material); left unmapped per zero-drift policy (same rationale as 31-C-1 Q15); concept chapter is Electricity"
+  ],
+  "Q22": [
+    "note",
+    "garbled at the source scan — words lost ('When leaves of ... he ... the soil they develop into new plants'); the Bryophyllum/lemon-plant vegetative-propagation question is still identifiable"
+  ],
+  "Q24": [
+    "note",
+    "alternative (a) is truncated at the source scan — only '...th cold or hot water, ... all. Identify the metals A, B, C and D.' survives; alternative (b) is complete"
+  ],
+  "Q26": [
+    "note",
+    "the stem is lost at the source scan — only the tail 'stify this statement with the help of a flow diagram.' survives; the '26.' marker was absent and is restored in the fixture; content too thin to map a chapter"
+  ],
+  "Q34": [
+    "figure",
+    "alternative (b)(ii) requires the printed diagram (parts A, B, C, D) which is lost in the indexed text; its tail is also garbled at source"
+  ],
+  "Q39": [
+    "figure",
+    "the refractive-index values are lost at the source scan in (b) and (c), and the OR-alternative (c) is truncated to 'ectangular glass slab immersed in / diagram to justify this statement'"
+  ]
+}

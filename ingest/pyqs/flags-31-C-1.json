@@ -1,0 +1,30 @@
+{
+  "Q15": [
+    "note",
+    "keyword-poor MCQ (options are Length / Area of cross-section / Shape / Material); every candidate keyword (cross-section, resistivity) would flip already-live unmapped rows in earlier sets, so left unmapped per zero-drift policy; concept chapter is Electricity"
+  ],
+  "Q17": [
+    "note",
+    "Assertion-Reason on double-displacement precipitation (Na2SO4 + BaCl2); 'precipitated' keyword would flip live unmapped rows in 31-4-2/31-5-x, so left unmapped per zero-drift policy; concept chapter is Chemical Reactions"
+  ],
+  "Q21": [
+    "note",
+    "alternative (a) is truncated at the source scan — only '... hot water, ... all. Identify the metals A, B, C and D.' survives (reactivity-with-water family); alternative (b) is complete"
+  ],
+  "Q23": [
+    "figure",
+    "the question stem is entirely lost at the source scan (between Q22 and Q24); no text survived, so this row is absent from the extraction"
+  ],
+  "Q35": [
+    "figure",
+    "alternative (b)(ii) requires the printed diagram (parts A, B, C, D) which is lost in the indexed text; the tail after it is also garbled at source"
+  ],
+  "Q36": [
+    "note",
+    "part (a) is garbled at the source scan — words lost between 'is commonly known as' and 'actual name and establish the relationship' (kilowatt-hour vs SI joule question); part (b) is complete"
+  ],
+  "Q39": [
+    "figure",
+    "the refractive-index values are lost at the source scan in (b) and (c) ('are and respectively'), and the OR-alternative (c) is truncated to 'any medium emerges parallel to / diagram to justify this statement'"
+  ]
+}

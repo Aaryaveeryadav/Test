@@ -5,7 +5,7 @@
 ## Provenance
 
 - Source: indexed `document_pages` of document `0a166b32-fdbc-4f7b-8255-9e2da838798d` ("Science (set 31-3-2)", uploaded 2026-12-20).
-- Paper identity: CBSE Class X Science (086), Q.P. Code 31/3/2, Series 1GEFH (Feb 2025 exam series; year recorded as **2025**).
+- Paper identity: CBSE Class X Science (086), Q.P. Code 31/3/2, Series 3EGFH (2025 exam cycle). Exam label: **Board Exam**.
 - Language: **English pages only** (odd pages of the bilingual paper; Hindi mirror pages skipped). Automated scan: zero Devanagari / Gurmukhi / private-use characters in the extracted rows.
 - Method: deterministic parser (`scripts/extract-pyqs.mjs`), no AI generation. Question text is **verbatim** from the indexed pages (whitespace collapsed, page headers/footers removed). Marks come from the paper's own section instructions (A 1×20, B 2×6, C 3×7, D 5×3, E 4×3 = 80 ✓). Nothing invented: no options rewritten, no subscripts restored, no answers added (answer_text stays NULL — the question paper has no printed answers).
 

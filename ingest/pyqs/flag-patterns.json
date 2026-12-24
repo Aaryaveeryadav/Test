@@ -113,6 +113,16 @@
     },
     {
       "kind": "figure",
+      "match": "Observe the given diagram",
+      "note": "the beaker/CaO experimental diagram is an image and is lost in the indexed text; the sub-parts require it"
+    },
+    {
+      "kind": "figure",
+      "match": "as shown in the following",
+      "note": "the referenced diagram (electron entering a magnetic field) is an image and is lost in the indexed text; the direction of force cannot be determined without it"
+    },
+    {
+      "kind": "figure",
       "match": "Balance the following chemical equations",
       "note": "the equations to balance are printed as images (labels like Sunlight/Chlorophyll survived the scan) — question is unusable without them"
     },
