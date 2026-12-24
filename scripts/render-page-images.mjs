@@ -182,6 +182,10 @@ async function main() {
   }
 
   console.log(`\nDone. ${donePages} page images uploaded${failedDocs ? `, ${failedDocs} document(s) failed` : ''}.`)
+  if (failedDocs > 0) {
+    console.log('(Hint: "Object not found" on many documents means the `documents` storage bucket lost its PDFs —')
+    console.log(' restore them from your ingest ledger with: node --env-file=.env.local scripts/reupload-pdfs.mjs)')
+  }
   if (donePages > 0) {
     console.log('Next: run insert-pyqs with --activate-figures (with Ollama up) to re-activate')
     console.log('the figure-archived PYQ rows whose diagrams are now visible on their page images.')
