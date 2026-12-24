@@ -238,7 +238,11 @@ async function matchByText() {
       continue
     }
     if (!r.confident) {
-      console.log(`  ~ ${rel} — AMBIGUOUS: best ${r.best.id.slice(0, 8)} "${r.best.title}" (${(r.j1 * 100).toFixed(0)}%) vs ${r.second ? `${r.second.id.slice(0, 8)} "${r.second.title}" (${(r.j2 * 100).toFixed(0)}%)` : '—'} — pin with --assign if you know the right one`)
+      if (r.j1 < 0.5) {
+        console.log(`  · ${rel} — NO MATCH (best candidate ${r.best ? `${r.best.id.slice(0, 8)} "${r.best.title}" at ${(r.j1 * 100).toFixed(0)}%` : '—'} — likely never ingested; ignored)`)
+      } else {
+        console.log(`  ~ ${rel} — AMBIGUOUS: best ${r.best.id.slice(0, 8)} "${r.best.title}" (${(r.j1 * 100).toFixed(0)}%) vs ${r.second ? `${r.second.id.slice(0, 8)} "${r.second.title}" (${(r.j2 * 100).toFixed(0)}%)` : '—'} — pin with --assign if you know the right one`)
+      }
       continue
     }
     if (matched.has(r.best.id)) {
