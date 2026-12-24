@@ -1,0 +1,26 @@
+{
+  "Q3": [
+    "note",
+    "keyword-poor MCQ: the stem never says 'displacement' and the salt formulas lost subscripts (MgSO4/CuSO4/ZnSO4/FeSO4), so no keyword fires; left unmapped per zero-drift policy (no clean distinctive keyword exists); concept chapter is Chemical Reactions and Equations"
+  ],
+  "Q4": [
+    "minor",
+    "benzene formula subscript lost in the indexed text ('C H ' = C6H6)"
+  ],
+  "Q31": [
+    "figure-part",
+    "part (a) is text-complete; part (b) depends on the east-west power line figure, which is lost in the indexed text"
+  ],
+  "Q32": [
+    "minor",
+    "ohm symbols are lost in the indexed text ('resistors of 2 , 3 and 6'; targets '1 , and 4' = 1 Ω / 4 Ω)"
+  ],
+  "Q37": [
+    "figure",
+    "the whole case depends on the LED-bulb/fan circuit diagram (power ratings marked on it), which is lost in the indexed text; subscripts F1/F2/K1/K2/L1 are lost too"
+  ],
+  "Q38": [
+    "figure-part",
+    "sub-part (a) requires the printed structural formula, which is lost in the indexed text; 'C H' in (c)(ii) is C4H10 with subscripts lost"
+  ]
+}
