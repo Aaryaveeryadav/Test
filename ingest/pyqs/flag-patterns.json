@@ -53,8 +53,8 @@
     },
     {
       "kind": "figure",
-      "match": "Consider the following combinations of resistors",
-      "note": "the resistor-combination diagrams are images and are lost in the indexed text; the options reference circuits I-IV"
+      "match": "combinations of resistors",
+      "note": "the resistor-combination diagrams are images and are lost in the indexed text; the options/sub-parts reference circuits I-IV"
     },
     {
       "kind": "figure",
@@ -95,6 +95,21 @@
       "kind": "figure",
       "match": "functional group present in the following",
       "note": "the compound structures are images (and mostly lost) in the indexed text — only a fragment of structure (a) survives"
+    },
+    {
+      "kind": "figure",
+      "match": "given below compound",
+      "note": "the compound structure is an image and is lost in the indexed text; the sub-parts identify its heteroatom/functional group"
+    },
+    {
+      "kind": "figure",
+      "match": "three cylindrical conductors",
+      "note": "the diagram of three cylindrical conductors is an image and is lost in the indexed text; the sub-parts use its dimensions"
+    },
+    {
+      "kind": "figure",
+      "match": "Consider the following organic compounds",
+      "note": "the organic compound structures are images and are lost in the indexed text; the sub-parts identify their functional group"
     },
     {
       "kind": "figure",
