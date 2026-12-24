@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState } from 'react'
 import { Bot, CheckCircle2, Lightbulb, Loader2, Send } from 'lucide-react'
 import { Markdown } from '@/components/markdown'
 import { Diagram } from '@/components/diagram'
+import { PageImageLink } from '@/components/page-image'
 import { Badge, DisclaimerNote, ScopeBar } from '@/components/ui'
 import { SubmitButton } from '@/components/action-form'
 import { flagMessage } from '@/actions/student-actions'
@@ -687,6 +688,9 @@ function AssistantMessage({ message }: { message: ChatMessageRow }) {
                 {c.source_title}
                 {c.chapter ? ` · ${c.chapter}` : ''}
                 {c.page_number != null ? ` · page ${c.page_number}` : ''}
+                {c.document_id && c.page_number != null ? (
+                  <PageImageLink documentId={c.document_id} page={c.page_number} />
+                ) : null}
                 {c.exam_year != null ? ` · year ${c.exam_year}` : ''}
                 {c.question_no ? ` · Q ${c.question_no}` : ''}
                 {` · ${c.board} Class ${c.class_grade} ${c.subject} · approved`}

@@ -36,6 +36,7 @@ export interface Citation {
   source_title: string
   chapter: string | null
   page_number: number | null
+  document_id: string | null // enables the "view original page" image link
   exam_year: number | null
   question_no: string | null
   board: string

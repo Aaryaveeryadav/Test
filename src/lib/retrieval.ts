@@ -7,6 +7,7 @@ export interface RetrievedPassage {
   id: string
   content: string
   page_number: number | null
+  document_id: string | null
   source_type: string
   source_title: string
   chapter_id: string | null
@@ -21,6 +22,7 @@ interface RawPassage {
   id: string
   content: string
   page_number: number | null
+  document_id: string | null
   source_type: string
   source_title: string
   chapter_id: string | null
@@ -88,7 +90,7 @@ export async function retrievePassages(opts: {
     if (words.length > 0) {
       const { data: ilike } = await admin
         .from('chunks')
-        .select('id, content, page_number, source_type, source_title, chapter_id, topic_id, exam_year, question_no')
+        .select('id, content, page_number, document_id, source_type, source_title, chapter_id, topic_id, exam_year, question_no')
         .eq('subject_id', opts.subjectId)
         .eq('status', 'approved')
         .or(opts.schoolId ? `school_id.is.null,school_id.eq.${opts.schoolId}` : 'school_id.is.null')

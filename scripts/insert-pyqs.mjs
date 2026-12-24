@@ -35,6 +35,10 @@
  *   --replace  delete existing rows for the same subject+year+exam (and their
  *              chunks) first — re-run after fixing data or to backfill
  *              embeddings once Ollama is reachable
+ *   --activate-figures  insert rows flagged 'figure' as ACTIVE instead of
+ *              archived — only after their document's pages have rendered
+ *              images (scripts/render-page-images.mjs), so the diagrams the
+ *              questions depend on are visible to students again
  */
 
 import { createClient } from '@supabase/supabase-js'
@@ -52,6 +56,11 @@ const rawPaths = args.filter((a) => !a.startsWith('--'))
 const flags = args.filter((a) => a.startsWith('--'))
 const dryRun = flags.includes('--dry-run')
 const replace = flags.includes('--replace')
+// --activate-figures: rows the extractor flagged 'figure' (archived because the
+// printed diagram was lost in text extraction) are inserted as ACTIVE instead —
+// their diagrams are visible again via the page images (scripts/render-page-images.mjs).
+// A set whose document has no rendered page images yet is NOT activated (warned).
+const activateFigures = flags.includes('--activate-figures')
 
 if (rawPaths.length === 0) {
   console.error('Usage: node --env-file=.env.local scripts/insert-pyqs.mjs <file.json | directory | glob> [...] [--dry-run] [--replace]')
@@ -137,8 +146,28 @@ async function processFile(inputPath, admin) {
   if (!Array.isArray(paper.rows)) {
     throw new Error('no "rows" array in this file — insert consumes out-*.json extractor outputs (run scripts/extract-pyqs.mjs on the set-*.json fixture first)')
   }
+  // Figure rows stay archived unless --activate-figures AND the document's
+  // pages actually have rendered images (otherwise the question would be
+  // unanswerable again).
+  let figuresActive = false
+  if (activateFigures && admin && paper.rows.some((r) => r.flag === ARCHIVE_FLAG)) {
+    const docId = paper.rows[0].document_id
+    const { count: imgCount, error: imgErr } = await admin
+      .from('document_pages')
+      .select('id', { count: 'exact', head: true })
+      .eq('document_id', docId)
+      .not('image_path', 'is', null)
+    if (imgErr) {
+      console.warn(`(image check failed: ${imgErr.message} — figure rows stay archived)`)
+    } else if ((imgCount ?? 0) > 0) {
+      figuresActive = true
+    } else {
+      console.warn('(no page images rendered for this document yet — figure rows stay archived; run scripts/render-page-images.mjs first)')
+    }
+  }
   const rows = paper.rows.map((r) => {
     const questionText = LEGEND_FOR.has(r.question_no) ? `${AR_LEGEND}\n\n${r.question_text}` : r.question_text
+    const archived = r.flag === ARCHIVE_FLAG && !figuresActive
     return {
       subject_id: map.subject_id,
       year: r.year,
@@ -148,9 +177,12 @@ async function processFile(inputPath, admin) {
       marks: r.marks,
       answer_text: null, // question papers have no printed answers
       chapter_id: r.chapter_number ? map.chapter_ids[String(r.chapter_number)] : null,
-      status: r.flag === ARCHIVE_FLAG ? 'archived' : 'active'
+      status: archived ? 'archived' : 'active'
     }
   })
+  if (figuresActive) {
+    console.log('(--activate-figures: page images exist for this document — figure rows inserted ACTIVE; diagrams are visible on the original page images)')
+  }
   const archivedNos = rows.filter((r) => r.status === 'archived').map((r) => r.question_no)
   console.log(`\n=== ${paper.stats.paper} (${inputPath.split(/[\\/]/).pop()})`)
   console.log(`Rows  : ${rows.length} (${rows.length - archivedNos.length} active, ${archivedNos.length} archived: ${archivedNos.join(', ') || '—'})`)

@@ -487,6 +487,7 @@ function buildCitations(
       source_title: p.source_title,
       chapter: p.chapter_id ? chapterTitles.get(p.chapter_id) ?? null : null,
       page_number: p.page_number,
+      document_id: p.document_id,
       exam_year: p.exam_year,
       question_no: p.question_no,
       board: scope.boardName,
