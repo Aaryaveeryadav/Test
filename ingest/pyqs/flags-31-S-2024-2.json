@@ -1,0 +1,46 @@
+{
+  "Q3": [
+    "minor",
+    "option formulas lost subscripts at the source scan (CuO + H2, ZnO + C, Na + O2, CH4 + O2)"
+  ],
+  "Q5": [
+    "minor",
+    "the reaction equation is garbled at the source scan (CuO + H2 -> Cu + H2O); the stem and the four statements survive"
+  ],
+  "Q18": [
+    "minor",
+    "Reason reads '1 kWh = 10 joule' — the exponent (10^6) is lost at the source scan"
+  ],
+  "Q21": [
+    "note",
+    "the conductivity set-up diagram is lost in the indexed text (labels 'Graphite rod / Solution' survive); the question remains answerable from the stem, which names all four solutions"
+  ],
+  "Q22": [
+    "figure",
+    "the printed diagram with labelled parts X and Y is lost in the indexed text; the OR alternative (nervous system) is text-complete"
+  ],
+  "Q28": [
+    "figure",
+    "near-tie left unmapped: ch1 scores 12 (three 'chemical equation' hits) vs ch2 11; the natural tie-break keyword 'lime water' would wrongly flip three live ch5 rows (31-5-1 Q35, 31-5-2 Q36, 31-5-3 Q34 — the photosynthesis/exhaled-air experiment), so it was reverted from the map; this row is figure-archived regardless"
+  ],
+  "Q31": [
+    "figure",
+    "the magnetic-field/proton diagram is lost in the indexed text; stray labels 'Magnetic Field / Proton' survive"
+  ],
+  "Q32": [
+    "figure",
+    "the circuit diagram (three resistors, meters) is lost in the indexed text; only the '6 V' battery label survives"
+  ],
+  "Q33": [
+    "figure",
+    "the ray diagram is lost in the indexed text, and in (b) the angle symbols/values are also lost at the source scan ('if = , what is the value of ?')"
+  ],
+  "Q34": [
+    "figure",
+    "both alternatives depend on printed diagrams (alimentary canal with enzymes; heart/lung gas exchange) which are lost in the indexed text; stray label 'A Lung capillaries' survives"
+  ],
+  "Q36": [
+    "figure-part",
+    "only sub-part (b)(ii) depends on the lost circuit diagram, and (a)(ii) is truncated at the source scan (the wire's area value is lost after 'area of cross-section of the wire is'); (a)(i) Ohm's law and (b)(i) the Rs/Rp relationship are text-complete, so the row stays active"
+  ]
+}
