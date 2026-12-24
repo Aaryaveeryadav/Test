@@ -147,6 +147,26 @@
       "note": "the circuit diagram referenced by the stem is an image lost in the indexed text"
     },
     {
+      "kind": "figure-part",
+      "match": "Identify the following compound",
+      "note": "the structural formula to identify is a printed image lost in the indexed text; the remaining sub-parts are text-complete"
+    },
+    {
+      "kind": "figure",
+      "match": "Based on the circuit diagram",
+      "note": "the circuit diagram (LED bulbs, fan, fuses, keys) is an image lost in the indexed text; the power ratings are marked on it"
+    },
+    {
+      "kind": "figure",
+      "match": "as per the circuit shown",
+      "note": "the circuit diagram (LED bulbs, fan, fuses, keys) is an image lost in the indexed text"
+    },
+    {
+      "kind": "figure",
+      "match": "in the given diagram",
+      "note": "the referenced printed diagram is an image lost in the indexed text"
+    },
+    {
       "kind": "figure",
       "match": "Balance the following chemical equations",
       "note": "the equations to balance are printed as images (labels like Sunlight/Chlorophyll survived the scan) — question is unusable without them"
