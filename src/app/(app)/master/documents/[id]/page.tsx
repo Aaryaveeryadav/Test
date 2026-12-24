@@ -20,7 +20,7 @@ export default async function DocumentReviewPage({ params }: { params: Promise<{
   if (!doc) notFound()
   const { data: pages } = await admin
     .from('document_pages')
-    .select('id, page_number, content, status')
+    .select('id, page_number, content, status, image_path')
     .eq('document_id', id)
     .order('page_number')
 
@@ -210,6 +210,15 @@ export default async function DocumentReviewPage({ params }: { params: Promise<{
               >
                 Page {p.page_number}
               </CardTitle>
+              {p.image_path ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={`/api/page-image?doc=${doc.id}&page=${p.page_number}`}
+                  alt={`Original scan of page ${p.page_number}`}
+                  loading="lazy"
+                  className="mb-3 max-h-[32rem] w-auto max-w-full rounded-md border border-slate-200 bg-white"
+                />
+              ) : null}
               <ActionForm action={savePageContent} submitLabel="Save page">
                 <input type="hidden" name="page_id" value={p.id} />
                 <textarea
