@@ -1,0 +1,42 @@
+{
+  "Q1": [
+    "note",
+    "chapter manually set to 1 (Chemical Reactions — decomposition case): the doubled scan text hits 'calcium' 19×, inflating ch3 (Metals) above the correct chapter; sub-question 1.2 depends on the pressure-time graph, which is lost in the indexed text"
+  ],
+  "Q2": [
+    "minor",
+    "chapter manually set to 1 (redox-reaction case): keyword scores tie ch1 25 vs ch2 24 ('chlorine'/'bleaching powder' are ch2 keywords); the reaction diagram is decorative — the reaction is fully described in prose; source text is doubled"
+  ],
+  "Q3": [
+    "note",
+    "chapter manually set to 1 (combustion-as-oxidation case): 'combustion' is a ch4 keyword and outscored ch1 28 vs 26; sub-question 3.1 asks for the products of the combustion equation, which is a printed image lost in the indexed text"
+  ],
+  "Q5": [
+    "figure-part",
+    "sub-questions 5.1 and 5.3 depend on the biogas-plant diagram, which is lost in the indexed text; 5.2/5.4/5.5 are text-complete"
+  ],
+  "Q7": [
+    "figure-part",
+    "the food-web diagram is lost in the indexed text — sub-questions 7.1 (mussel) and 7.5 (organisms A-F) cannot be answered without it"
+  ],
+  "Q8": [
+    "minor",
+    "the lead diagram is decorative — the sub-questions and the segregation table survive as text; source text is doubled"
+  ],
+  "Q9": [
+    "figure-part",
+    "sub-question 9.3 (biogas plant labelling A-D) depends on the plant diagram, which is lost in the indexed text"
+  ],
+  "Q11": [
+    "figure-part",
+    "sub-questions 11.2/11.3 depend on the seashore food-web figure, which is lost in the indexed text; 11.1/11.4/11.5 are text-complete"
+  ],
+  "Q12": [
+    "figure-part",
+    "chapter manually set to 13 (Our Environment — waste-management case): a spurious ch7 'flower' hit ('flower pot') was the only distinctive keyword score; sub-question 12.5 depends on the waste-management graph, which is lost in the indexed text"
+  ],
+  "Q4": [
+    "note",
+    "chapter manually set to 2 (Acids, Bases and Salts — pH/neutralization case): ch4's 'detergent' keyword outscored ch2 20 vs 16 (doubled scan text); the pH table survives as text"
+  ]
+}
