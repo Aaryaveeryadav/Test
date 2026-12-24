@@ -1,0 +1,30 @@
+{
+  "Q3": [
+    "note",
+    "conductivity MCQ (Glucose / Dry HCl gas / Alcohol / Dil. H2SO4) ties 2v2 between 'hcl'(Acids Bases Salts) and 'glucose'(Life Processes); the tie-break keyword 'dry hcl' would flip live unmapped row 31-3-1 Q22, so left unmapped per zero-drift policy; concept chapter is Acids Bases and Salts"
+  ],
+  "Q11": [
+    "note",
+    "keyword-poor MCQ (resistance of a wire: options Length / Area of cross-section / Shape / Material); left unmapped per zero-drift policy (same rationale as 31-C-1 Q15); concept chapter is Electricity"
+  ],
+  "Q18": [
+    "note",
+    "Assertion-Reason on double-displacement precipitation (Na2SO4 + BaCl2); left unmapped per zero-drift policy (same rationale as 31-C-1 Q17); concept chapter is Chemical Reactions"
+  ],
+  "Q21": [
+    "figure",
+    "the question stem is entirely lost at the source scan (the page begins at Q22); no text survived, so this row is absent from the extraction"
+  ],
+  "Q24": [
+    "note",
+    "alternative (a) is truncated at the source scan — only '... hot water, ... all. Identify the metals A, B, C and D.' survives; alternative (b) is complete"
+  ],
+  "Q35": [
+    "figure",
+    "alternative (b)(ii) requires the printed diagram (parts A, B, C, D) which is lost in the indexed text; the tail after it is also garbled at source"
+  ],
+  "Q39": [
+    "figure",
+    "the refractive-index values are lost at the source scan in (b) and (c), and the OR-alternative (c) is truncated to 'diagram to justify this statement'"
+  ]
+}

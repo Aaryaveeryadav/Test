@@ -6,16 +6,24 @@
  * per-set override file ingest/pyqs/flags-<set>.json can add/adjust entries:
  *   { "Q5": ["minor", "custom note"] }
  *
- * Usage: node scripts/render-pyq-review.mjs ingest/pyqs/out-31-1-2.json ingest/pyqs/chapter-map.json
+ * Usage: node scripts/render-pyq-review.mjs ingest/pyqs/out-31-1-2.json ingest/pyqs/chapter-map.json [set-fixture.json]
+ *   The optional fixture argument supplies the Paper-identity provenance line
+ *   (series/exam label); without it the legacy batch-1 line is printed.
  */
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 
-const [outPath, mapPath] = process.argv.slice(2)
+const [outPath, mapPath, fixturePath] = process.argv.slice(2)
 const out = JSON.parse(readFileSync(outPath, 'utf8'))
 const map = JSON.parse(readFileSync(mapPath, 'utf8'))
 const setMatch = outPath.match(/out-(.+)\.json$/)
 const set = setMatch ? setMatch[1] : 'set'
+// Fixture-derived paper identity: first sentence of the fixture `source` field
+// (Q.P. Code + series + verification note) plus the exam label.
+const fixture = fixturePath ? JSON.parse(readFileSync(fixturePath, 'utf8')) : null
+const identityLine = fixture
+  ? `${fixture.source.split(').')[0]}). Exam label: **${fixture.exam_label || 'Board Exam'}**.`
+  : `CBSE Class X Science (086), Q.P. Code ${set.replace(/-/g, '/')}, Series 1GEFH (Feb 2025 exam series; year recorded as **${out.stats.year}**).`
 
 const AUTO_FLAGS = [
   ['figure', /correctly shown in option/, 'the printed options are diagrams — not present in the indexed text, question is unusable without the figure'],
@@ -64,7 +72,7 @@ let md = `# PYQ extraction review — Science, set ${set} (CBSE year ${out.stats
 ## Provenance
 
 - Source: indexed \`document_pages\` of document \`${out.rows[0].document_id}\` ("${out.stats.paper}", uploaded 2026-12-20).
-- Paper identity: CBSE Class X Science (086), Q.P. Code ${set.replace(/-/g, '/')}, Series 1GEFH (Feb 2025 exam series; year recorded as **${out.stats.year}**).
+- Paper identity: ${identityLine}
 - Language: **English pages only** (odd pages of the bilingual paper; Hindi mirror pages skipped). Automated scan: zero Devanagari / Gurmukhi / private-use characters in the extracted rows.
 - Method: deterministic parser (\`scripts/extract-pyqs.mjs\`), no AI generation. Question text is **verbatim** from the indexed pages (whitespace collapsed, page headers/footers removed). Marks come from the paper's own section instructions (A 1×20, B 2×6, C 3×7, D 5×3, E 4×3 = 80 ✓). Nothing invented: no options rewritten, no subscripts restored, no answers added (answer_text stays NULL — the question paper has no printed answers).
 
