@@ -192,6 +192,46 @@ export async function chatJson(
 
 export const modelInfo = () => ({ baseUrl: BASE_URL, chatModel: CHAT_MODEL, embedModel: EMBED_MODEL })
 
+/**
+ * Multi-turn plain-text chat (no JSON format constraint) — used by the
+ * corner help companion. Same slot/concurrency discipline as chatJson.
+ */
+export async function chatText(
+  messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
+  opts?: { temperature?: number; timeoutMs?: number }
+): Promise<string> {
+  if (!(await acquireSlot())) {
+    throw new OllamaError('The helper is busy right now — please try again in a few seconds.', 'overloaded')
+  }
+  try {
+    const res = await fetch(`${BASE_URL}/api/chat`, {
+      method: 'POST',
+      headers: ollamaHeaders(),
+      body: JSON.stringify({
+        model: CHAT_MODEL,
+        messages,
+        stream: false,
+        keep_alive: '30m',
+        options: { temperature: opts?.temperature ?? 0.5, num_ctx: 8192 }
+      }),
+      signal: AbortSignal.timeout(opts?.timeoutMs ?? 90_000)
+    })
+    if (!res.ok) {
+      throw new OllamaError(`Model error (HTTP ${res.status}).`, res.status === 429 ? 'overloaded' : 'error')
+    }
+    const json = (await res.json()) as { message?: { content?: string } }
+    const content = (json?.message?.content ?? '').trim()
+    if (!content) throw new OllamaError('The model returned an empty response. Please try again.', 'error')
+    return content
+  } catch (err) {
+    if (err instanceof OllamaError) throw err
+    throw classify(err)
+  } finally {
+    releaseSlot()
+  }
+}
+
+
 // --- Warm-up -------------------------------------------------------------------
 
 /**
