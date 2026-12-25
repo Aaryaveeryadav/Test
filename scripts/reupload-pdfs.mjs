@@ -241,6 +241,30 @@ function parseTitleSetCode(title) {
   return { setCode: `31-${m[1].toUpperCase()}-${m[2]}`, variant: v ? Number(v[1]) : null }
 }
 
+// Non-Science subject hint — same rules as reupload-chapters.mjs (PR #76). A hint
+// means the file must NEVER be auto-matched to a doc (all docs in this app are
+// Science), no matter how well its CBSE identity happens to collide: July-supp
+// covers share the same "Series : #XXXXX" line across subjects, so an English
+// L&L paper can extract the identical identity as a Science paper.
+export function nonScienceSubjectHint(fileName) {
+  const m = fileName.match(
+    /(first[- ]?flight|footprints|english|communicative|(?<![a-z])eng(?![a-z])|mathematics|(?<![a-z])(maths|sst|hindi|urdu|punjabi|sanskrit)(?![a-z])|social[\s_-]*science)/i
+  )
+  return m ? m[1].toLowerCase() : null
+}
+
+// Path-level guard. A standalone "science" word anywhere in the path wins over a
+// language hint (urdu/hindi/…), so Urdu-medium Science QPs ("47-4-1 Science Urdu
+// version.pdf", "47_C_1 SCIENCE URDU.pdf") stay matchable. "social science" does
+// NOT count as science.
+function nonSciencePathHint(fullPath) {
+  const sci = fullPath.match(/(social[\s_-]*)?science/i)
+  if (sci && !sci[1]) return null // genuine "science" in path → Science file
+  const hint = nonScienceSubjectHint(fullPath)
+  if (!hint) return null
+  return sci ? 'social science' : hint
+}
+
 // Doc-centric candidate selection, in strictness order:
 //   1. identity   — series|qpVariant|setn all equal (setn required on both sides)
 //   2. identity~  — series|qpVariant equal, setn missing on one side
@@ -378,6 +402,31 @@ function selftestRun() {
     console.log(`  ✗ pickCandidates primary set: got ${JSON.stringify(pick2.cands.map((c) => c.path))} stage=${pick2.stage}`)
   } else console.log('  ✓ pickCandidates matches primary set by identity')
 
+  // subject guard: non-Science files must be flagged, Urdu-medium Science must not
+  const hintCases = [
+    ['CLASS 10\\English\\ENGLISH_L&L (1)\\2-S-3 English L&L.pdf', 'english'],
+    ['CLASS 10\\english\\First Flight Reader.pdf', 'english'],
+    ['X\\Hindi\\Course A.pdf', 'hindi'],
+    ['X\\Mathematics\\31-M-1.pdf', 'mathematics'],
+    ['X\\Social Science\\31-S-1 SCIENCE.pdf', 'social science'],
+    ['CLASS 10\\Science\\SCIENCE (6)\\SCIENCE\\47-4-1 Science Urdu version.pdf', null],
+    ['CLASS 10\\Science\\Science (5)\\Science\\47_C_1 SCIENCE URDU.pdf', null],
+    ['CLASS 10\\Science\\ScienceX.pdf', null],
+    ['CLASS 10\\Science\\English\\ncert-books-class-10-science-chapter-1.pdf', null],
+    ['CLASS 10\\Science\\Science_SecP1_2026-27.pdf', null],
+    ['CLASS 10\\Science\\SCIENCE (3)\\31-S-1 SCIENCE.pdf', null]
+  ]
+  let hintFails = 0
+  for (const [p, want] of hintCases) {
+    const got = nonSciencePathHint(p)
+    if (got !== want) {
+      hintFails++
+      console.log(`  ✗ nonSciencePathHint("${p}"): got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`)
+    }
+  }
+  if (hintFails) fails += hintFails
+  else console.log(`  ✓ nonSciencePathHint: ${hintCases.length}/${hintCases.length} path cases correct`)
+
   console.log(fails === 0 ? '\nselftest: ALL PASS' : `\nselftest: ${fails} FAILURE(S)`)
   process.exit(fails === 0 ? 0 : 1)
 }
@@ -450,9 +499,14 @@ async function matchByText() {
       ident: words >= 20 ? extractIdentity(text) : null,
       set1: wordSet(parts[0] ?? ''),
       set12: wordSet(`${parts[0] ?? ''}\n${parts[1] ?? ''}`),
-      fname: parseFilenameSetCode(basename(path))
+      fname: parseFilenameSetCode(basename(path)),
+      nonScience: nonSciencePathHint(path)
     })
   }
+  // Non-Science files never enter candidate matching (manual --assign pins still
+  // resolve against the full recs list — a deliberate pin overrides the guard).
+  const matchable = recs.filter((r) => !r.nonScience)
+  const skippedSubject = recs.filter((r) => r.nonScience)
 
   // duplicate-identity sanity check on the DB side
   const seen = new Map()
@@ -473,12 +527,12 @@ async function matchByText() {
     let stage = null
     let cands = []
     if (info.ident) {
-      const pick = pickCandidates(info.ident, info.titleInfo, recs)
+      const pick = pickCandidates(info.ident, info.titleInfo, matchable)
       stage = pick.stage
       cands = pick.cands
     } else {
       // textbook chapter / sample paper — old Jaccard behaviour on pages 1-2
-      const scored = recs
+      const scored = matchable
         .map((r) => ({ r, j: jaccard(info.set12, r.set12) }))
         .sort((a, b) => b.j - a.j)
       const best = scored[0]
@@ -566,8 +620,15 @@ async function matchByText() {
     console.log(`  ✓ ${d.id.slice(0, 8)} "${d.title}" ← ${rec.rel} (${stage}, page-1 ${pct}%, ${pinned ? 'pinned' : status}; ${(up.size / 1024 / 1024).toFixed(1)} MB)`)
   }
 
+  // files the subject guard refused to match
+  if (skippedSubject.length) {
+    console.log(`\nSkipped non-Science PDFs (subject hint in name/path — never matched): ${skippedSubject.length}`)
+    for (const r of skippedSubject.slice(0, 12)) console.log(`  ${r.rel} — hint: ${r.nonScience}`)
+    if (skippedSubject.length > 12) console.log(`  … and ${skippedSubject.length - 12} more`)
+  }
+
   // unclaimed CBSE-looking PDFs (may be alternates / scans worth pinning)
-  const unclaimedCbse = recs.filter((r) => r.fname?.setCode && !claimed.has(r.path))
+  const unclaimedCbse = matchable.filter((r) => r.fname?.setCode && !claimed.has(r.path))
   if (unclaimedCbse.length) {
     console.log(`\nUnclaimed CBSE-looking PDFs (set-code in filename, not matched to a doc): ${unclaimedCbse.length}`)
     for (const r of unclaimedCbse.slice(0, 40)) {
