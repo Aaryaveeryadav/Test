@@ -47,6 +47,19 @@ export function chapterNoFromFilename(fileName) {
   return null
 }
 
+/**
+ * Chapter PDFs of OTHER subjects (First Flight, Footprints Without Feet,
+ * Maths, SST…) also carry "chapter-N" in the name. Never let them map onto
+ * Science chapters by number alone — the page-count guard would catch most,
+ * but the report should say WHY the file was skipped.
+ */
+export function nonScienceSubjectHint(fileName) {
+  const m = fileName.match(
+    /(first[- ]?flight|footprints|english|communicative|(?<![a-z])eng(?![a-z])|mathematics|(?<![a-z])(maths|sst|hindi|urdu|punjabi|sanskrit)(?![a-z])|social[\s_-]*science)/i
+  )
+  return m ? m[1].toLowerCase() : null
+}
+
 export async function pdfPageCount(pdfPath) {
   const mod = await import('pdf-parse')
   const pdfParse = mod.default ?? mod
@@ -95,6 +108,25 @@ function selftestRun() {
       console.log(`  ✗ "${f}": got ${got}, want ${want}`)
     } else console.log(`  ✓ "${f}" → ${got}`)
   }
+  const hintCases = [
+    ['ncert-books-class-10-english-first-flight-chapter-1.pdf', 'english'],
+    ['ncert-books-class-10-english-footprints-without-feet-chapter-2.pdf', 'english'],
+    ['2-1-1_English Language and Literature.pdf', 'english'],
+    ['1_eng_communicative.pdf', 'eng'],
+    ['10-Maths_2023.pdf', 'maths'],
+    ['Social_Science_2-1-1.pdf', 'social_science'],
+    ['ncert-books-class-10-science-chapter-1.pdf', null],
+    ['ncert_class_10_science_chapter_4_compressed.pdf', null],
+    ['31-1-1_Science.pdf', null]
+  ]
+  for (const [f, want] of hintCases) {
+    const got = nonScienceSubjectHint(f)
+    if (got !== want) {
+      fails++
+      console.log(`  ✗ hint "${f}": got ${got}, want ${want}`)
+    } else console.log(`  ✓ hint "${f}" → ${got}`)
+  }
+
   console.log(fails === 0 ? 'selftest: ALL PASS' : `selftest: ${fails} FAILURE(S)`)
   process.exit(fails === 0 ? 0 : 1)
 }
@@ -129,6 +161,12 @@ async function main() {
   let skipped = 0
   const seen = new Map()
   for (const path of pdfs) {
+    const notScience = nonScienceSubjectHint(basename(path))
+    if (notScience) {
+      console.log(`  · ${basename(path)} — not a Science chapter (filename says "${notScience}") — skipped`)
+      skipped++
+      continue
+    }
     const n = chapterNoFromFilename(basename(path))
     if (n == null || !byChapter.has(n)) {
       console.log(`  · ${basename(path)} — no matching chapter document${n ? ` (chapter ${n} not in DB)` : ''} — skipped`)
