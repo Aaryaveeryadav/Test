@@ -127,7 +127,7 @@ async function main() {
 
   let uploaded = 0
   let skipped = 0
-  const seen = new Set()
+  const seen = new Map()
   for (const path of pdfs) {
     const n = chapterNoFromFilename(basename(path))
     if (n == null || !byChapter.has(n)) {
