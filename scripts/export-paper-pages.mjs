@@ -50,14 +50,20 @@ if (!pages?.length) {
   process.exit(1)
 }
 
-// "Science E2 May 2026 (set 31-8-1)" → year 2026, set 31-8-1
+// "Science E2 May 2026 (set 31-8-1)" → year 2026, set 31-8-1, exam label
 const setM = doc.title.match(/\(set\s*([^)]+)\)/i)
 const yearM = doc.title.match(/\b(20\d{2})\b/)
+const year = Number(yearM?.[1] ?? 0) || null
+// Exam label: the session name from the title, used by extract-pyqs as
+// `"<exam_label> (set <set>)"`; overridable with --exam-label=...
+const e2M = doc.title.match(/E2\s+May\s+(20\d{2})/i)
+const examLabel = (process.argv.find((a) => a.startsWith('--exam-label=')) || '').split('=')[1] || (e2M ? `E2 May ${e2M[1]} Exam` : undefined)
 const out = {
   document_id: doc.id,
   title: doc.title,
   source: doc.ai_meta?.source_rel ?? doc.ai_meta?.source ?? 'export-paper-pages',
-  year: doc.ai_meta?.grade ? Number(yearM?.[1] ?? 0) || null : Number(yearM?.[1] ?? 0) || null,
+  year,
+  ...(examLabel ? { exam_label: examLabel } : {}),
   set: setM ? setM[1].trim() : null,
   pages: pages.map((p) => ({ p: p.page_number, t: p.content ?? '' }))
 }
