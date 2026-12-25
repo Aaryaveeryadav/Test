@@ -465,7 +465,7 @@ async function matchByText() {
 
   // ---- per-doc selection ----
   const chosen = new Map() // docId → { rec, stage, j, nCands, status }
-  const claimed = new Set() // rec.path → docId
+  const claimed = new Map() // rec.path → docId
   const pyqFirst = [...docInfo.values()].sort((a, b) => (a.ident ? 0 : 1) - (b.ident ? 0 : 1))
 
   for (const info of pyqFirst) {
