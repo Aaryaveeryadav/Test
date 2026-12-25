@@ -69,7 +69,7 @@ function extractQuestions(text) {
       continue
     }
     if (AR_NOISE.some((re) => re.test(line))) continue
-    const qm = sectionSeen ? line.match(/^(\d{1,2})\.\s+(.*)$/) : null
+    const qm = sectionSeen ? line.match(/^(\d{1,2})\.\s*(?=\(|[A-Z])(.*)$/) : null
     if (qm) {
       current = { no: Number(qm[1]), lines: [qm[2]] }
       questions.push(current)
@@ -117,6 +117,89 @@ function extractCaseBank(text) {
   return questions
 }
 
+// --- 2026 E2 format: marks printed against each question --------------------
+// "1. Name the enzyme … : 1" (clean text) or a standalone digits line after the
+// stem (OCR splits the line). Sub-part markers split the stem from the options.
+const MARKER_RE = /^\((?:[A-Da-d]|[ivxIVX]+)\)/
+
+function extractQuestionMarks(lines) {
+  const scanTrailing = (l) => {
+    const m = l.match(/([:?.])\s*(\d{1,2})\s*$/) // punctuation-anchored ("… : 1")
+    if (!m) return null
+    const n = Number(m[2])
+    if (n < 1 || n > 5) return null
+    const before = l.slice(0, l.length - m[0].length).trimEnd()
+    if (/\d\s*[:=]$/.test(before)) return null // ratio/equation "2 : 1"
+    if (/\b(?:ph|no|code|number|class|group|set)\.?$/i.test(before)) return null
+    return n
+  }
+  // 1) trailing/standalone digits on the stem, before the first marker line
+  const stemEnd = lines.findIndex((l) => MARKER_RE.test(l))
+  if (stemEnd > 0) {
+    for (let i = stemEnd - 1; i >= 0; i--) {
+      const l = lines[i].trim()
+      if (!l) continue
+      const m = l.match(/^(\d{1,2})$/)
+      if (m) return Number(m[1]) >= 1 && Number(m[1]) <= 5 ? Number(m[1]) : null
+      return scanTrailing(l)
+    }
+  }
+  // 2) standalone marks line anywhere in the block (OCR: "…defect also." / "3")
+  for (const raw of lines) {
+    const m = raw.trim().match(/^(\d{1,2})$/)
+    if (m && Number(m[1]) >= 1 && Number(m[1]) <= 5) return Number(m[1])
+  }
+  // 3) mid-block instruction line ("Choose the correct option : 1")
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const t = scanTrailing(lines[i].trim())
+    if (t !== null) return t
+  }
+  return null
+}
+
+// --- OCR cleanup: duplicate question numbers from the second (language)
+// column's transliterated lines ("37. …" in both columns). Keep the variant
+// whose text looks more like English prose; log every choice for review.
+const COMMON_WORDS = new Set(
+  ('the of and to in is are was which following given name state why what how when with for from draw write list ' +
+    'identify choose correct option figure diagram answer each not between its their this that these those shown ' +
+    'above below help labelled questions question does depend placed according happen conclusions illustrate').split(' ')
+)
+
+function englishScore(lines) {
+  let hits = 0
+  let words = 0
+  for (const line of lines) {
+    for (const t of line.toLowerCase().match(/[a-z]+/g) ?? []) {
+      words++
+      if (COMMON_WORDS.has(t)) hits++
+    }
+  }
+  return { hits, words }
+}
+
+function dedupeQuestions(questions, log) {
+  const byNo = new Map()
+  for (const q of questions) {
+    const prev = byNo.get(q.no)
+    if (!prev) {
+      byNo.set(q.no, q)
+      continue
+    }
+    const a = englishScore(q.lines)
+    const b = englishScore(prev.lines)
+    let keep = q
+    let drop = prev
+    if (b.hits > a.hits || (b.hits === a.hits && b.words >= a.words)) {
+      keep = prev
+      drop = q
+    }
+    log.push(`Q${q.no}: kept variant (eng ${keep === q ? a.hits : b.hits}/${keep === q ? a.words : b.words}w) over (eng ${keep === q ? b.hits : a.hits}/${keep === q ? b.words : a.words}w)`)
+    byNo.set(q.no, keep)
+  }
+  return [...byNo.values()].sort((x, y) => x.no - y.no)
+}
+
 function finishQuestion(q) {
   // Strip trailing printed marks digits ("function. 2", "? 1 1") but keep
   // genuine values: after : or = ("2 : 1"), or after value words (pH, no., code).
@@ -154,12 +237,40 @@ function main() {
   } catch { /* no overrides for this set */ }
 
   const englishPages = paper.pages.filter((p) => p.t && !DEVANAGARI.test(p.t))
-  const text = englishPages.map((p) => cleanPage(p.t)).join('\n')
+  // --ocr-clean: drop OCR junk lines (runs of '?' / near-zero letter content)
+  // before question parsing. Never touches text pages of clean PDFs (flag off).
+  const ocrClean = process.argv.includes('--ocr-clean')
+  let droppedGarbage = 0
+  const pageText = (t) => {
+    const lines = t.split('\n')
+    if (!ocrClean) return lines
+    return lines.filter((l) => {
+      const s = l.trim()
+      // structural lines (question starts, bare sub-part markers) are never junk —
+      // they carry the numbering even though they hold almost no letters
+      const structural =
+        /^\d{1,2}\.\s*(?=\(|[A-Z])/.test(s) ||
+        /^\([A-Da-d][\)\.]\s*$/.test(s) ||
+        /^\([ivx]+\)\s*$/i.test(s) ||
+        /^\d{1,2}\.\(\([A-Da-d]\)\)?/.test(s) ||
+        /^\d{1,2}\.\(/.test(s)
+      if (structural) return true
+      const qCount = (l.match(/\?/g) ?? []).length
+      const letters = (l.match(/[A-Za-z]/g) ?? []).length
+      const isJunk = qCount >= 4 || (letters < 3 && s.replace(/\s/g, '').length >= 3)
+      if (isJunk) droppedGarbage++
+      return !isJunk
+    })
+  }
+  const text = englishPages.map((p) => cleanPage(pageText(p.t).join('\n'))).join('\n')
   const marksByQ = parseSectionMarks(text)
   // Case-bank mode (fixture "format": "case-bank"): CBSE case-study question
   // banks have no sections; each numbered case is one row worth case_marks (4).
   const isCaseBank = paper.format === 'case-bank'
-  const questions = isCaseBank ? extractCaseBank(text) : extractQuestions(text)
+  let questions = isCaseBank ? extractCaseBank(text) : extractQuestions(text)
+  const questionsBeforeDedupe = questions.length
+  const dedupeLog = []
+  if (ocrClean && !isCaseBank) questions = dedupeQuestions(questions, dedupeLog)
 
   // Chapter mapping: weighted keyword hits (whole-word, case-insensitive,
   // occurrences counted; auto plural variants). Generic words (see GENERIC)
@@ -200,7 +311,14 @@ function main() {
   for (const q of questions) {
     const body = finishQuestion(q)
     if (!body) continue
-    const marks = isCaseBank ? (paper.case_marks ?? 4) : (marksByQ[q.no] ?? null)
+    // Marks: section-range map (pre-2026 papers) wins; otherwise, when the
+    // paper prints marks against each question (2026 E2 format — no section
+    // ranges at all), take the per-question printed marks; else null.
+    const marks = isCaseBank
+      ? (paper.case_marks ?? 4)
+      : Object.keys(marksByQ).length
+        ? (marksByQ[q.no] ?? null)
+        : extractQuestionMarks(q.lines)
     // Newline-normalize: printed papers wrap lines mid-phrase, so a keyword
     // like "baking soda" can be split across a line break ("baking\nsoda").
     const scored = chapterScores(body.toLowerCase().replace(/\n/g, ' ')).sort((a, b) => b.score - a.score)
@@ -262,7 +380,11 @@ function main() {
       return m
     }, {}),
     unmapped_questions: rows.filter((r) => r.chapter_number === null).map((r) => r.question_no),
-    marks_total: rows.reduce((s, r) => s + (r.marks ?? 0), 0)
+    marks_total: rows.reduce((s, r) => s + (r.marks ?? 0), 0),
+    marks_missing: rows.filter((r) => r.marks == null).length,
+    deduped: questionsBeforeDedupe - questions.length,
+    dropped_garbage_lines: droppedGarbage,
+    dedupe_log: dedupeLog
   }
   console.log(JSON.stringify(stats, null, 2))
   const out = { stats, rows }
