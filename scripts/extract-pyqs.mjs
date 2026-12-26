@@ -66,12 +66,12 @@ export function extractQuestions(text) {
   for (const raw of lines) {
     const line = raw.replace(/[ \t]+/g, ' ').trim()
     if (!line) continue
-    if (/^SECTION\s+[A-E]\b/.test(line)) {
+    if (/^SECTION[\s-]*[A-E]\b/.test(line)) {
       sectionSeen = true
       continue
     }
     if (AR_NOISE.some((re) => re.test(line))) continue
-    const qm = sectionSeen ? line.match(/^(\d{1,2})\.\s*(?=\(|[A-Z])(.*)$/) : null
+    const qm = sectionSeen ? line.match(/^(\d{1,2})\.\s*(.*)$/) : null
     if (qm) {
       current = { no: Number(qm[1]), lines: [qm[2]] }
       questions.push(current)
@@ -126,7 +126,8 @@ const MARKER_RE = /^\((?:[A-Da-d]|[ivxIVX]+)\)/
 
 export function extractQuestionMarks(lines) {
   const scanTrailing = (l) => {
-    const m = l.match(/([:?.=])\s*(\d{1,2})\s*$/) // punctuation-anchored ("… : 1", "… 2+1=3")
+    // punctuation-anchored: "… : 1", "… 2+1=3", "… is to - 1"
+    const m = l.match(/([:?.=-])\s*(\d{1,2})\s*$/)
     if (!m) return null
     const n = Number(m[2])
     if (n < 1 || n > 5) return null
@@ -139,38 +140,64 @@ export function extractQuestionMarks(lines) {
     if (/\b(?:ph|no|code)\.?$/i.test(before)) return null
     return n
   }
-  const standalone = (l) => {
-    const m = l.trim().match(/^(\d{1,2})$/)
-    return m && Number(m[1]) >= 1 && Number(m[1]) <= 5 ? Number(m[1]) : null
+  // "… : 1+1", "…CH,COCH3 2+1", "… 1+1+2", "…reactions taking place. 3x1",
+  // "…mixed with water. 5×1" — 2026 multi-part questions print a mark
+  // EXPRESSION over the sub-parts: '+' adds, '×'/'x' multiplies.
+  const scanSum = (l) => {
+    const m = l.match(/(?:^|\s)((?:\d{1,2}\s*[+×x]\s*){1,3}\d{1,2})\s*$/)
+    if (!m) return null
+    const tokens = m[1].split(/\s*([+×x])\s*/)
+    let ok = true
+    for (let i = 0; i < tokens.length; i += 2) {
+      if (!(Number(tokens[i]) >= 1 && Number(tokens[i]) <= 5)) ok = false
+      if (i + 1 < tokens.length && !/^[+×x]$/.test(tokens[i + 1])) ok = false
+    }
+    if (!ok) return null
+    // × first (precedence), then +
+    const pass1 = [Number(tokens[0])]
+    for (let i = 1; i < tokens.length; i += 2) {
+      if (tokens[i] === '×' || tokens[i] === 'x') pass1[pass1.length - 1] *= Number(tokens[i + 1])
+      else pass1.push(Number(tokens[i + 1]))
+    }
+    const total = pass1.reduce((a, b) => a + b, 0)
+    return total >= 1 && total <= 8 ? total : null
   }
+  const standalone = (l) => {
+    const s = l.trim()
+    const m = s.match(/^(\d{1,2})$/)
+    if (m && Number(m[1]) >= 1 && Number(m[1]) <= 5) return Number(m[1])
+    const sum = scanSum(s)
+    return sum
+  }
+  const scanLine = (l) => scanTrailing(l) ?? scanSum(l)
   const stemEnd = lines.findIndex((l) => MARKER_RE.test(l))
   const stemSide = stemEnd > 0 ? lines.slice(0, stemEnd) : lines.slice()
-  // 1) trailing-anchored digits on the question-start line ("… stomach : 1")
+  // 1) trailing digits on the question-start line ("… stomach : 1")
   const first = stemSide[0]?.trim()
   if (first) {
-    const t = scanTrailing(first)
+    const t = scanLine(first)
     if (t !== null) return t
   }
-  // 2) standalone digits line in the stem part (OCR line-split: "…also." / "3")
+  // 2) standalone digits/sum line in the stem part (OCR line-split: "…also." / "3")
   for (const raw of stemSide) {
     const t = standalone(raw)
     if (t !== null) return t
   }
-  // 3) trailing-anchored on other stem-side lines (nearest-to-marker last line
-  //    first: instruction lines like "Choose the correct option : 1")
+  // 3) trailing digits on other stem-side lines (instruction lines like
+  //    "Choose the correct option : 1")
   for (let i = stemSide.length - 1; i >= (first ? 1 : 0); i--) {
-    const t = scanTrailing(stemSide[i].trim())
+    const t = scanLine(stemSide[i].trim())
     if (t !== null) return t
   }
-  // 4) standalone digits line anywhere in the block — covers multi-part
-  //    questions whose marks print after the LAST sub-part ("…(b) …\n4")
+  // 4) standalone digits/sum line anywhere — multi-part marks often print
+  //    after the LAST sub-part ("…(b) …\n4")
   for (const raw of lines) {
     const t = standalone(raw)
     if (t !== null) return t
   }
-  // 5) trailing-anchored anywhere (last line first) — covers "…equation. 2+1=3"
+  // 5) trailing digits/sum anywhere (last line first) — "…equation. 2+1=3"
   for (let i = lines.length - 1; i >= 0; i--) {
-    const t = scanTrailing(lines[i].trim())
+    const t = scanLine(lines[i].trim())
     if (t !== null) return t
   }
   return null
@@ -213,6 +240,10 @@ function dedupeQuestions(questions, log) {
       keep = prev
       drop = q
     }
+    // the dropped twin (other language column) often preserved the printed
+    // marks digit where the kept variant's OCR lost it — keep it for the
+    // marks fallback in main()
+    if (!keep.marksAlt) keep.marksAlt = drop.lines
     log.push(`Q${q.no}: kept variant (eng ${keep === q ? a.hits : b.hits}/${keep === q ? a.words : b.words}w) over (eng ${keep === q ? b.hits : a.hits}/${keep === q ? b.words : a.words}w)`)
     byNo.set(q.no, keep)
   }
@@ -268,11 +299,9 @@ function main() {
       // structural lines (question starts, bare sub-part markers) are never junk —
       // they carry the numbering even though they hold almost no letters
       const structural =
-        /^\d{1,2}\.\s*(?=\(|[A-Z])/.test(s) ||
+        /^\d{1,2}\.\s*\S/.test(s) ||
         /^\([A-Da-d][\)\.]\s*$/.test(s) ||
-        /^\([ivx]+\)\s*$/i.test(s) ||
-        /^\d{1,2}\.\(\([A-Da-d]\)\)?/.test(s) ||
-        /^\d{1,2}\.\(/.test(s)
+        /^\([ivx]+\)\s*$/i.test(s)
       if (structural) return true
       const qCount = (l.match(/\?/g) ?? []).length
       const letters = (l.match(/[A-Za-z]/g) ?? []).length
@@ -337,7 +366,8 @@ function main() {
       ? (paper.case_marks ?? 4)
       : Object.keys(marksByQ).length
         ? (marksByQ[q.no] ?? null)
-        : extractQuestionMarks(q.lines)
+        : (extractQuestionMarks(q.lines) ??
+          (q.marksAlt ? extractQuestionMarks(q.marksAlt) : null))
     // Newline-normalize: printed papers wrap lines mid-phrase, so a keyword
     // like "baking soda" can be split across a line break ("baking\nsoda").
     const scored = chapterScores(body.toLowerCase().replace(/\n/g, ' ')).sort((a, b) => b.score - a.score)
