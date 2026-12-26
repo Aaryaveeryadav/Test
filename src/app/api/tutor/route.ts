@@ -9,7 +9,7 @@ import { OllamaError } from '@/lib/ai/ollama'
 import { findStoredAnswer, questionKey, saveStoredAnswer, renderStoredAnswer, storedCitationsForDb } from '@/lib/answer-store'
 
 export const runtime = 'nodejs'
-export const maxDuration = 120
+export const maxDuration = 300
 
 /** Latest teacher review for a message / stored answer (drives student-facing labels). */
 async function latestReview(
@@ -227,7 +227,12 @@ export async function POST(req: NextRequest) {
       },
       // Leave ~15 s of headroom under the platform kill so a slow model fails
       // with a clear JSON message instead of an opaque gateway error.
-      { deadlineAt: Date.now() + 105_000 }
+      // 285 s: a COLD RTX 3050 spends ~40-70 s just loading llama3.1:8b before
+      // the first token, and a full structured answer (RAG context + multi-
+      // approach + quiz JSON, non-streaming) can run 60-120 s more — the old
+      // 105 s budget made the FIRST question after idle time out intermittently.
+      // keep_alive=30m keeps later questions fast within the same budget.
+      { deadlineAt: Date.now() + 285_000 }
     )
 
     // Remember this answer so the next student asking the same question gets

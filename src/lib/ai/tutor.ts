@@ -336,7 +336,7 @@ export async function answerQuestion(req: TutorRequest, opts?: { deadlineAt?: nu
       'timeout'
     )
   }
-  const timeoutMs = remainingMs !== null ? Math.max(10_000, Math.min(remainingMs - 3_000, 110_000)) : undefined
+  const timeoutMs = remainingMs !== null ? Math.max(10_000, Math.min(remainingMs - 3_000, 285_000)) : undefined
 
   let parsed: Record<string, unknown>
   try {
