@@ -133,23 +133,36 @@ function extractQuestionMarks(lines) {
     if (/\b(?:ph|no|code|number|class|group|set)\.?$/i.test(before)) return null
     return n
   }
-  // 1) trailing/standalone digits on the stem, before the first marker line
+  const standalone = (l) => {
+    const m = l.trim().match(/^(\d{1,2})$/)
+    return m && Number(m[1]) >= 1 && Number(m[1]) <= 5 ? Number(m[1]) : null
+  }
   const stemEnd = lines.findIndex((l) => MARKER_RE.test(l))
-  if (stemEnd > 0) {
-    for (let i = stemEnd - 1; i >= 0; i--) {
-      const l = lines[i].trim()
-      if (!l) continue
-      const m = l.match(/^(\d{1,2})$/)
-      if (m) return Number(m[1]) >= 1 && Number(m[1]) <= 5 ? Number(m[1]) : null
-      return scanTrailing(l)
-    }
+  const stemSide = stemEnd > 0 ? lines.slice(0, stemEnd) : lines.slice()
+  // 1) trailing-anchored digits on the question-start line ("… stomach : 1")
+  const first = stemSide[0]?.trim()
+  if (first) {
+    const t = scanTrailing(first)
+    if (t !== null) return t
   }
-  // 2) standalone marks line anywhere in the block (OCR: "…defect also." / "3")
+  // 2) standalone digits line in the stem part (OCR line-split: "…also." / "3")
+  for (const raw of stemSide) {
+    const t = standalone(raw)
+    if (t !== null) return t
+  }
+  // 3) trailing-anchored on other stem-side lines (nearest-to-marker last line
+  //    first: instruction lines like "Choose the correct option : 1")
+  for (let i = stemSide.length - 1; i >= (first ? 1 : 0); i--) {
+    const t = scanTrailing(stemSide[i].trim())
+    if (t !== null) return t
+  }
+  // 4) standalone digits line anywhere in the block (OCR may push the marks
+  //    line past the first sub-part marker)
   for (const raw of lines) {
-    const m = raw.trim().match(/^(\d{1,2})$/)
-    if (m && Number(m[1]) >= 1 && Number(m[1]) <= 5) return Number(m[1])
+    const t = standalone(raw)
+    if (t !== null) return t
   }
-  // 3) mid-block instruction line ("Choose the correct option : 1")
+  // 5) trailing-anchored anywhere else in the block
   for (let i = lines.length - 1; i >= 0; i--) {
     const t = scanTrailing(lines[i].trim())
     if (t !== null) return t
@@ -382,6 +395,9 @@ function main() {
     unmapped_questions: rows.filter((r) => r.chapter_number === null).map((r) => r.question_no),
     marks_total: rows.reduce((s, r) => s + (r.marks ?? 0), 0),
     marks_missing: rows.filter((r) => r.marks == null).length,
+    marks_missing_nos: rows.filter((r) => r.marks == null).map((r) => r.question_no),
+    marks_map: Object.fromEntries(rows.map((r) => [r.question_no, r.marks])),
+    question_nos: rows.map((r) => r.question_no),
     deduped: questionsBeforeDedupe - questions.length,
     dropped_garbage_lines: droppedGarbage,
     dedupe_log: dedupeLog
