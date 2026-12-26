@@ -71,7 +71,7 @@ export function extractQuestions(text) {
       continue
     }
     if (AR_NOISE.some((re) => re.test(line))) continue
-    const qm = sectionSeen ? line.match(/^(\d{1,2})\.\s*(.*)$/) : null
+    const qm = sectionSeen ? line.match(/^([1-9]\d?)\.\s*(.*)$/) : null
     if (qm) {
       current = { no: Number(qm[1]), lines: [qm[2]] }
       questions.push(current)
@@ -206,6 +206,8 @@ export function extractQuestionMarks(lines) {
 // --- OCR cleanup: duplicate question numbers from the second (language)
 // column's transliterated lines ("37. …" in both columns). Keep the variant
 // whose text looks more like English prose; log every choice for review.
+const dedupeStats = { phantoms: 0 }
+
 const COMMON_WORDS = new Set(
   ('the of and to in is are was which following given name state why what how when with for from draw write list ' +
     'identify choose correct option figure diagram answer each not between its their this that these those shown ' +
@@ -226,6 +228,7 @@ function englishScore(lines) {
 
 function dedupeQuestions(questions, log) {
   const byNo = new Map()
+  let phantoms = 0
   for (const q of questions) {
     const prev = byNo.get(q.no)
     if (!prev) {
@@ -234,6 +237,14 @@ function dedupeQuestions(questions, log) {
     }
     const a = englishScore(q.lines)
     const b = englishScore(prev.lines)
+    // OCR table values ("0.05" → a "0."/"05" block) and mojibake stubs create
+    // variants with NO English words at all — pure phantoms, never real rows
+    if (a.hits === 0 && a.words === 0 && b.hits === 0 && b.words === 0) {
+      phantoms++
+      log.push(`Q${q.no}: dropped phantom block(s)`)
+      byNo.delete(q.no)
+      continue
+    }
     let keep = q
     let drop = prev
     if (b.hits > a.hits || (b.hits === a.hits && b.words >= a.words)) {
@@ -247,6 +258,7 @@ function dedupeQuestions(questions, log) {
     log.push(`Q${q.no}: kept variant (eng ${keep === q ? a.hits : b.hits}/${keep === q ? a.words : b.words}w) over (eng ${keep === q ? b.hits : a.hits}/${keep === q ? b.words : a.words}w)`)
     byNo.set(q.no, keep)
   }
+  dedupeStats.phantoms = phantoms
   return [...byNo.values()].sort((x, y) => x.no - y.no)
 }
 
@@ -318,7 +330,10 @@ function main() {
   let questions = isCaseBank ? extractCaseBank(text) : extractQuestions(text)
   const questionsBeforeDedupe = questions.length
   const dedupeLog = []
-  if (ocrClean && !isCaseBank) questions = dedupeQuestions(questions, dedupeLog)
+  // dedupe ALWAYS runs — duplicate/phantom 'N.' blocks also occur in clean-text
+  // papers (e.g. a mojibake twin of Q39 overwriting the real block's marks);
+  // --ocr-clean only adds the junk-line filter upstream
+  if (!isCaseBank) questions = dedupeQuestions(questions, dedupeLog)
 
   // Chapter mapping: weighted keyword hits (whole-word, case-insensitive,
   // occurrences counted; auto plural variants). Generic words (see GENERIC)
@@ -355,7 +370,17 @@ function main() {
     return scored
   }
   const rows = []
+  const marksInferred = []
   let mapped = 0
+  // Last-resort marks for the 2026 format: when BOTH language variants lost
+  // the printed digit, a SHORT option-list block ((A)/(B)/…) is always a
+  // 1-mark MCQ/Assertion row in these papers. Logged, never silent.
+  function inferMcqMarks(q2) {
+    const flat = q2.lines.join(' ').replace(/\s+/g, ' ').trim()
+    if (flat.length > 600 || !/\([A-Da-d]\)/.test(flat)) return null
+    marksInferred.push(`Q${q2.no}`)
+    return 1
+  }
   for (const q of questions) {
     const body = finishQuestion(q)
     if (!body) continue
@@ -367,7 +392,8 @@ function main() {
       : Object.keys(marksByQ).length
         ? (marksByQ[q.no] ?? null)
         : (extractQuestionMarks(q.lines) ??
-          (q.marksAlt ? extractQuestionMarks(q.marksAlt) : null))
+          (q.marksAlt ? extractQuestionMarks(q.marksAlt) : null) ??
+          inferMcqMarks(q, rows))
     // Newline-normalize: printed papers wrap lines mid-phrase, so a keyword
     // like "baking soda" can be split across a line break ("baking\nsoda").
     const scored = chapterScores(body.toLowerCase().replace(/\n/g, ' ')).sort((a, b) => b.score - a.score)
@@ -432,6 +458,8 @@ function main() {
     marks_total: rows.reduce((s, r) => s + (r.marks ?? 0), 0),
     marks_missing: rows.filter((r) => r.marks == null).length,
     marks_missing_nos: rows.filter((r) => r.marks == null).map((r) => r.question_no),
+    marks_inferred: marksInferred,
+    dropped_phantom_blocks: dedupeStats.phantoms,
     marks_map: Object.fromEntries(rows.map((r) => [r.question_no, r.marks])),
     question_nos: rows.map((r) => r.question_no),
     deduped: questionsBeforeDedupe - questions.length,
