@@ -17,10 +17,12 @@
  */
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 const DEVANAGARI = /[\u0900-\u097F]/
 
-function cleanPage(t) {
+export function cleanPage(t) {
   return t
     .split('\n')
     .filter((l) => {
@@ -56,7 +58,7 @@ const AR_NOISE = [
   /^carefully\s+and\s+answer\s+the\s+questions\s+that\s+follow\.$/
 ]
 
-function extractQuestions(text) {
+export function extractQuestions(text) {
   const lines = text.split('\n')
   const questions = [] // { no, lines[] }
   let current = null
@@ -122,15 +124,19 @@ function extractCaseBank(text) {
 // stem (OCR splits the line). Sub-part markers split the stem from the options.
 const MARKER_RE = /^\((?:[A-Da-d]|[ivxIVX]+)\)/
 
-function extractQuestionMarks(lines) {
+export function extractQuestionMarks(lines) {
   const scanTrailing = (l) => {
-    const m = l.match(/([:?.])\s*(\d{1,2})\s*$/) // punctuation-anchored ("… : 1")
+    const m = l.match(/([:?.=])\s*(\d{1,2})\s*$/) // punctuation-anchored ("… : 1", "… 2+1=3")
     if (!m) return null
     const n = Number(m[2])
     if (n < 1 || n > 5) return null
     const before = l.slice(0, l.length - m[0].length).trimEnd()
-    if (/\d\s*[:=]$/.test(before)) return null // ratio/equation "2 : 1"
-    if (/\b(?:ph|no|code|number|class|group|set)\.?$/i.test(before)) return null
+    // reject genuine values: a PURE ratio/equation operand ("2 : 1", "2=1") —
+    // but keep sums ("2+1=3" → 3) — and value words ("pH 7", "no. 1").
+    // 'group' is deliberately NOT a value word: 2026 papers print marks as
+    // "…the functional group : 1".
+    if (/^\d{1,2}\s*[:=]$/.test(before)) return null
+    if (/\b(?:ph|no|code)\.?$/i.test(before)) return null
     return n
   }
   const standalone = (l) => {
@@ -156,13 +162,13 @@ function extractQuestionMarks(lines) {
     const t = scanTrailing(stemSide[i].trim())
     if (t !== null) return t
   }
-  // 4) standalone digits line anywhere in the block (OCR may push the marks
-  //    line past the first sub-part marker)
+  // 4) standalone digits line anywhere in the block — covers multi-part
+  //    questions whose marks print after the LAST sub-part ("…(b) …\n4")
   for (const raw of lines) {
     const t = standalone(raw)
     if (t !== null) return t
   }
-  // 5) trailing-anchored anywhere else in the block
+  // 5) trailing-anchored anywhere (last line first) — covers "…equation. 2+1=3"
   for (let i = lines.length - 1; i >= 0; i--) {
     const t = scanTrailing(lines[i].trim())
     if (t !== null) return t
@@ -407,4 +413,7 @@ function main() {
   if (outputPath) writeFileSync(outputPath, JSON.stringify(out, null, 2))
 }
 
-main()
+// Pure helpers are exported so debug tools can import them; main() only runs
+// when the script is invoked directly.
+const invokedDirectly = process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url
+if (invokedDirectly) main()
