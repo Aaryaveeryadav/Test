@@ -33,6 +33,7 @@ export const DICT = {
   '/student/assignments': { en: 'Assignments', hi: 'गृहकार्य' },
   '/student/progress': { en: 'My progress', hi: 'मेरी प्रगति' },
   '/student/syllabus': { en: 'Syllabus & chapters', hi: 'पाठ्यक्रम व अध्याय' },
+  '/student/papers': { en: 'Question papers', hi: 'प्रश्न-पत्र' },
 
   // Teacher nav
   '/teacher': { en: 'My classes', hi: 'मेरी कक्षाएँ' },
@@ -116,3 +117,5 @@ export function navLabel(lang: Lang, href: string, english: string): string {
   const entry = (DICT as Record<string, Entry | undefined>)[href]
   return entry ? entry.hi : english
 }
+
+// Nav labels are keyed by href (navLabel falls back to the English label).
