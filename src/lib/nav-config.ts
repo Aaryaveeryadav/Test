@@ -62,7 +62,10 @@ export const NAV_GROUPS: Record<Role, NavGroup[]> = {
     },
     {
       label: 'Library',
-      items: [{ href: '/student/syllabus', label: 'Syllabus & chapters', icon: Layers, badge: 'subjects' }]
+      items: [
+        { href: '/student/syllabus', label: 'Syllabus & chapters', icon: Layers, badge: 'subjects' },
+        { href: '/student/papers', label: 'Question papers', icon: FileText }
+      ]
     }
   ],
   teacher: [
