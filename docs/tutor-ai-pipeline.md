@@ -9,13 +9,26 @@ that could is marked **[manual]**.
 
 ## 1. Shared prompt and generation settings (single source of truth)
 
-`scripts/tutor-prompt.json` — version `four-approaches-v3` — holds:
+`scripts/tutor-prompt.json` — version `four-approaches-v4` — holds:
 
 | Block | Contents |
 |---|---|
-| `generation` | **temperature 0.2**, `num_ctx` 8192, `num_predict` 1536, `keep_alive` 30m, JSON mode |
+| `generation` | **temperature 0.2**, `num_ctx` 8192, `num_predict` 2300 ceiling (narrowed per detail tier), `keep_alive` 30m, JSON mode |
 | `retrieval` | `match_count` 6 (k), `rrf_k` 60, passage cap 900 chars, history cap 400 chars |
-| `prompt.*` | identity template, the four `answer_case` rules, FOUR-APPROACH contract, ANSWER-FIRST style, NUMERICAL contract (formula → substitution with units → arithmetic → final answer with unit; arithmetic re-checked), COMPETITIVE labelling (`[Competitive] ` prefix), DIAGRAM contract (essential figures **or explicit student request**), honesty rules, output schema |
+| `prompt.*` | identity template, four `answer_case` rules, UNDERSTAND-FIRST contract (classify → format), FOUR-APPROACH contract, ANSWER-FIRST style, THEORY contract (definition/why/how/comparison tables/proofs), NUMERICAL contract (GIVEN/UNKNOWN identified; **never invent missing values**; formula → substitution with units → arithmetic → final unit; arithmetic re-checked), CLASS 10 SCIENCE FORMULAS (Ohm, power, Joule heating, series/parallel, mirror/lens, balancing), ANSWER LENGTH ladder (1/2/3/4+ marks, short/detailed requests, no padding), COMPETITIVE labelling, DIAGRAM contract, honesty rules, output schema |
+
+**Deterministic maths solver** (`src/lib/math-solver.ts`): for Mathematics
+subjects, supported questions are solved EXACTLY before the model is ever
+called — exact rational arithmetic, single-variable linear equations, 2×2
+systems, quadratics with exact (rational) roots, no-solution / infinite-solution
+cases, and pure arithmetic with fractions and decimals. Unsupported maths falls
+through to the RAG tutor. Science numericals keep the model path (units, RAG).
+Answers carry a substitution verification step; the solver never invents
+values.
+
+**Detail tier**: `estimateDetailTier()` reads the student's wording ("short",
+"in detail", "1 mark"…) and caps output tokens accordingly (brief 512 /
+standard 1536 / extended 2300).
 
 Consumers:
 - **App**: `src/lib/ai/tutor.ts` imports the JSON and renders the system
@@ -72,13 +85,17 @@ openings, no invented citations, DB-pairing rows actually answer the question.
 Validate anytime (no GPU needed):
 
 ```bash
-node scripts/eval/validate-dataset.mjs eval/finetune/drafts/draft-train.jsonl eval/finetune/drafts/draft-val.jsonl
+node --experimental-strip-types scripts/eval/validate-dataset.mjs eval/finetune/drafts/draft-train.jsonl eval/finetune/drafts/draft-val.jsonl eval/finetune/drafts/draft-test.jsonl
+node --experimental-strip-types scripts/eval/validate-math-solver.ts
+node --experimental-strip-types scripts/eval/validate-numeric-grading.ts
 python3 scripts/finetune/prepare_sft.py --validate-only --train eval/finetune/drafts/draft-train.jsonl --val eval/finetune/drafts/draft-val.jsonl
 ```
 
-Current gate result: **43 valid rows, 0 trainable** — every row awaits
-`reviewed_by`. `prepare_sft.py` refuses unreviewed rows; `train_qlora.py`
-refuses to run on empty/`UNREVIEWED` training files.
+Current gate result: **218 valid rows (165/35/18), 0 failures — 0 trainable**:
+every row awaits `metadata.reviewed_by`. `prepare_sft.py` refuses unreviewed
+rows; `train_qlora.py` refuses empty/`UNREVIEWED` training files. Splitting is
+GROUP-level (related examples never separated across files) and the test set is
+independent of tuning.
 
 ## 4. Training and export
 
@@ -100,10 +117,11 @@ Full guide: `scripts/finetune/README.md`. Short form:
 
 ## 5. Evaluation and comparison
 
-- Golden scoring set: `eval/golden-set.jsonl` — the 10 approved questions
-  (heater/cord, sky blue, sunset red, Fe + H₂O balance, stomata, double
-  circulation, 12 V ÷ 6 Ω current, 4∥6 Ω equivalent resistance, laws of
-  reflection, recessive trait in F2) with teacher-authored expected points.
+- Golden scoring sets: `eval/golden-set.jsonl` — the 10 approved Science
+  questions with teacher-authored expected points — and
+  `eval/golden-math.jsonl` — 10 Mathematics/Science entries (the spec's four
+  solver examples + AP term, probability, zeroes, ambiguous, out-of-scope,
+  parallel-resistance check).
 - Held-out set: `eval/golden-holdout.jsonl` — 8 questions (incl. one
   ambiguous → `unclear` and one out-of-scope → refusal) used ONLY for the
   final base-vs-adapter comparison, never during tuning.
@@ -142,5 +160,7 @@ node --env-file=.env.local scripts/eval/compare-models.mjs --models "llama3.1:8b
 | Draft datasets (43 rows, 13 chapters, 4 qtypes) + validators | ✅ validators pass; **teacher review pending** |
 | QLoRA trainer/exporter syntax-checked | ✅ python AST; **training never run** (no GPU here) |
 | Model comparison run (base vs adapter) | ⏳ needs Ollama — run on the GPU PC |
+| Solver tests (33), grading tests (29), formatting tests (12), dataset validation (218 rows) | ✅ all pass locally |
+| Live tutor at temperature 0.2 + detail tiers + maths solver on prod | ⏳ post-deploy checks |
 | Live tutor behaviour at temperature 0.2 (quality/latency) | ⏳ run after deploy: ask 2–3 questions, compare with previous answers |
 | Learning-session spinner fix, subject-preserving links | ✅ fixed; needs a quick click-through on prod |

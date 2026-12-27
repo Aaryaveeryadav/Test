@@ -1,0 +1,29 @@
+{
+  "generated_at": "2026-12-27T10:43:47.508Z",
+  "total": 218,
+  "train": {
+    "count": 165,
+    "by_subject": {
+      "Science": 93,
+      "Mathematics": 72
+    }
+  },
+  "val": {
+    "count": 35,
+    "by_subject": {
+      "Science": 13,
+      "Mathematics": 22
+    }
+  },
+  "test_independent": {
+    "count": 18,
+    "by_subject": {
+      "Science": 9,
+      "Mathematics": 9
+    }
+  },
+  "groups": 26,
+  "split_rule": "group-level sha256: <76% train, <96% val, rest test — related examples never split across files",
+  "correctness": "every generated numerical/equation answer computed with src/lib/math-solver.ts and stamped expected_numeric; validator re-verifies",
+  "gating": "ALL rows draft_needs_teacher until a teacher sets metadata.reviewed_by"
+}

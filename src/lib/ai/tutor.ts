@@ -4,6 +4,7 @@ import { parseDiagram } from '@/lib/ai/diagram-schema'
 import { retrievePassages, type RetrievedPassage } from '@/lib/retrieval'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { SOLVE_INSTRUCTIONS } from '@/lib/ai/solve-policy'
+import { trySolveMath, fStr, type Solved } from '@/lib/math-solver'
 import tutorPromptJson from '../../../scripts/tutor-prompt.json'
 import type { StoredApproach } from '@/lib/answer-store'
 import type { AnswerCase, Citation } from '@/lib/types'
@@ -70,24 +71,28 @@ function buildSystemPrompt(scope: TutorScope): string {
     (scope.chapterTitle ? `, chapter=${scope.chapterNumber ?? ''} ${scope.chapterTitle}` : ', all chapters')
 
   const p = tutorPromptJson.prompt
+  const sections: string[] = (tutorPromptJson as { _render_order?: string[] })._render_order ?? [
+    'understanding_contract',
+    'four_approach_contract',
+    'answer_first_style',
+    'theory_contract',
+    'numerical_contract',
+    'science_numerical_contract',
+    'length_contract',
+    'competitive_contract',
+    'diagram_contract',
+    'honesty_rules'
+  ]
+  const blocks = sections
+    .map((key) => (p as unknown as Record<string, string[]>)[key]?.join('\n'))
+    .filter((b): b is string => Boolean(b))
   return [
     p.identity_template.replace('{scope_line}', scopeLine).replace('{topics}', topics),
     '',
     'You must answer in exactly ONE of these cases:',
     p.answer_case_rules.join('\n'),
     '',
-    p.four_approach_contract.join('\n'),
-    '',
-    p.answer_first_style.join('\n'),
-    '',
-    p.numerical_contract.join('\n'),
-    '',
-    p.competitive_contract.join('\n'),
-    '',
-    p.diagram_contract.join('\n'),
-    '',
-    p.honesty_rules.join('\n'),
-    '',
+    ...blocks.flatMap((b) => [b, '']),
     `SOLVE POLICY (applies to every answer):`,
     SOLVE_INSTRUCTIONS.map((r, i) => `${i + 1}. ${r}`).join('\n'),
     '',
@@ -141,6 +146,80 @@ const KIND_TITLE: Record<StoredApproach['kind'], string> = {
   explanation: 'Explanation',
   verification: 'Verification',
   analogy: 'Analogy'
+}
+
+// ---------------------------------------------------------------------------
+// Detail tier (item: "automatically adjust answer length")
+//
+// The student's wording and any marks cue decide how much the model should
+// write; the tier maps to an output-token ceiling passed to the model call so
+// a one-mark definition can never grow into a four-approach essay.
+// ---------------------------------------------------------------------------
+
+export type DetailTier = 'brief' | 'standard' | 'extended'
+
+export function estimateDetailTier(question: string): { tier: DetailTier; marks: number | null } {
+  const q = question.toLowerCase()
+  const marksMatch = /\b([1-6])\s*(?:marks?|m)\b/.exec(q)
+  const marks = marksMatch ? Math.min(6, Number(marksMatch[1])) : null
+  if (
+    /\b(brief|short|concise|in short|one line|in one line|quick|just (?:the )?answer|only (?:the )?answer|to the point)\b/.test(q) ||
+    marks === 1
+  ) {
+    return { tier: 'brief', marks }
+  }
+  if (
+    /\b(detail(?:ed)?|in detail|long answer|long note|elaborate|expanded|deep(?:ly)?|complete(?:ly)?|thorough|step by step|full solution|explain everything)\b/.test(q) ||
+    (marks !== null && marks >= 4)
+  ) {
+    return { tier: 'extended', marks }
+  }
+  return { tier: 'standard', marks }
+}
+
+const TIER_NUM_PREDICT: Record<DetailTier, number> = {
+  brief: 512,
+  standard: 1536,
+  extended: 2300
+}
+
+/** Deterministic result for questions the exact solver handled. */
+function buildMathResult(math: Solved, _scope: TutorScope): TutorResult {
+  const steps = (extra: string[]): StoredApproach => ({
+    label: 'Exact solution (deterministic maths solver)',
+    kind: 'derivation',
+    steps: extra,
+    answer: math.answer
+  })
+  const verify: StoredApproach = {
+    label: 'Substitution check',
+    kind: 'verification',
+    steps: [math.verification],
+    answer: math.answer
+  }
+  const summary =
+    math.kind === 'arithmetic'
+      ? `The result is ${math.answer}.`
+      : math.kind === 'no_solution'
+        ? 'There is no solution — here is exactly why.'
+        : math.kind === 'infinite_solutions'
+          ? 'Every value of the unknown(s) satisfies this — infinitely many solutions.'
+          : `The solution is ${math.answer}.`
+  const approaches = [steps(math.steps), verify]
+  const md = renderApproachesMarkdown(summary, approaches, [])
+  return {
+    answer_case: 'application',
+    label: 'Solved exactly — checked maths solver',
+    summary,
+    approaches,
+    answer_md: md,
+    citations: [],
+    concept: `Class 10 Mathematics — ${math.kind}`,
+    diagram: null,
+    needs_followup: null,
+    retrieval_used: false,
+    semantic_used: false
+  }
 }
 
 /** Normalizes model approaches into StoredApproach shape with hard caps. */
@@ -266,6 +345,17 @@ export async function answerQuestion(req: TutorRequest, opts?: { deadlineAt?: nu
     }
   }
 
+  // ---- Deterministic maths solver (Mathematics subjects only) ---------------
+  // Class 10 maths questions with supported exact forms (linear, quadratic
+  // with rational roots, 2x2 systems, pure arithmetic) are solved EXACTLY —
+  // no model tokens, no hallucinated arithmetic. Unsupported questions fall
+  // through to the normal RAG tutor below. Science numericals keep the model
+  // path (they need units, formulas and RAG context).
+  if (/math/i.test(scope.subjectName)) {
+    const math = trySolveMath(req.question)
+    if (math) return buildMathResult(math, scope)
+  }
+
   const { passages, semantic } = await retrievePassages({
     query: req.question,
     subjectId: scope.subjectId,
@@ -324,7 +414,6 @@ export async function answerQuestion(req: TutorRequest, opts?: { deadlineAt?: nu
   const { chapterTitles } = await loadCitationContext(scope)
   const system = buildSystemPrompt(scope)
   const user = buildUserPrompt(req, passages, scope, chapterTitles)
-
   // Serverless deadline: the platform (Vercel) hard-kills this function at its
   // maxDuration, and a killed function returns a non-JSON error page which the
   // student sees as a cryptic "network problem". Fail EARLY with a clear,
@@ -343,7 +432,13 @@ export async function answerQuestion(req: TutorRequest, opts?: { deadlineAt?: nu
     // Temperature 0.2 (shared setting in scripts/tutor-prompt.json): factual,
     // board-level answers with a strict JSON contract reward low temperature;
     // diversity across the four approaches comes from the contract, not heat.
-    parsed = await chatJson(system, user, { temperature: TUTOR_GENERATION.temperature, timeoutMs })
+    // Output length follows the student's wording/marks cue (detail tier).
+    const detail = estimateDetailTier(req.question)
+    parsed = await chatJson(system, user, {
+      temperature: TUTOR_GENERATION.temperature,
+      timeoutMs,
+      numPredict: Math.min(TUTOR_GENERATION.num_predict, TIER_NUM_PREDICT[detail.tier])
+    })
   } catch (err) {
     if (err instanceof OllamaError) throw err
     throw err

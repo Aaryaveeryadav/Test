@@ -179,24 +179,26 @@ export function buildEvalSystemPrompt(scope) {
   const scopeLine = `board=${scope.boardName}, class=${scope.grade}, subject=${scope.subjectName}` +
     (scope.chapterTitle ? `, chapter=${scope.chapterTitle}` : ', all chapters')
   const p = tutorPrompt.prompt
+  const sections = tutorPrompt._render_order ?? [
+    'understanding_contract',
+    'four_approach_contract',
+    'answer_first_style',
+    'theory_contract',
+    'numerical_contract',
+    'science_numerical_contract',
+    'length_contract',
+    'competitive_contract',
+    'diagram_contract',
+    'honesty_rules'
+  ]
+  const blocks = sections.map((key) => p[key]?.join('\n')).filter(Boolean)
   return [
     p.identity_template.replace('{scope_line}', scopeLine).replace('{topics}', topics),
     '',
     'You must answer in exactly ONE of these cases:',
     p.answer_case_rules.join('\n'),
     '',
-    p.four_approach_contract.join('\n'),
-    '',
-    p.answer_first_style.join('\n'),
-    '',
-    p.numerical_contract.join('\n'),
-    '',
-    p.competitive_contract.join('\n'),
-    '',
-    p.diagram_contract.join('\n'),
-    '',
-    p.honesty_rules.join('\n'),
-    '',
+    ...blocks.flatMap((b) => [b, '']),
     `SOLVE POLICY (applies to every answer):`,
     policy.instructions.map((r, i) => `${i + 1}. ${r}`).join('\n'),
     '',
