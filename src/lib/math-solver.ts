@@ -159,7 +159,7 @@ function canonicalize(raw: string): { equations: string[]; arith: string | null 
     .replace(/[÷]/g, '/')
     .replace(/²/g, '^2')
     .replace(/³/g, '^3')
-    .replace(/’|'|\?|!/g, '')
+    .replace(/’|'|\?|!|:/g, '')
     .replace(/\./g, (m, i, s: string) => (/\d$/.test(s.slice(0, i)) && /\d/.test(s.slice(i + 1, i + 2)) ? '.' : ' ')) // keep decimals, drop sentence dots
 
   // Split multi-equation questions FIRST (",", "and", "&"), then strip the
@@ -169,7 +169,7 @@ function canonicalize(raw: string): { equations: string[]; arith: string | null 
     .map((p) =>
       p
         .replace(
-          /\b(please|solve|simplify|evaluate|find|calculate|compute|the|value|values|of|following|equations?|pair|system|check|answer|exact|nearest|tenth|hundredth|question|given|sum|product|respectively)\b/g,
+          /\b(please|solve|simplify|evaluate|find|calculate|compute|the|value|values|of|following|equations?|pair|system|check|answer|exact|exactly|nearest|tenth|hundredth|question|given|sum|product|respectively|by|factorisation|factorization|using|formula|method)\b/g,
           ' '
         )
         .replace(/\s+/g, ' ')

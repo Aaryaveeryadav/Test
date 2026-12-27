@@ -202,7 +202,7 @@ for (const [V, R] of ohmParams) {
   const Istr = fStr(I)
   add(`gv_ohm_${V}_${R}`, OHM_GROUP, 11, 'Science', 'Electricity', 'numerical', 2,
     `A ${V} V battery is connected across a ${R} Ω resistor. Calculate the current through the circuit.`,
-    `The current is ${Istr}.\nGiven: potential difference V = ${V} V, resistance R = ${R} Ω. Unknown: current I.\nFormula (Ohm's law): V = IR → I = V/R.\nSubstitution: I = ${V} V ÷ ${R} Ω = ${Istr}\nVerification: R = V/I = ${V} V ÷ ${Istr} = ${R} Ω ✓ (matches the given resistance).`,
+    `The current is ${Istr} A.\nGiven: potential difference V = ${V} V, resistance R = ${R} Ω. Unknown: current I.\nFormula (Ohm's law): V = IR → I = V/R.\nSubstitution: I = ${V} V ÷ ${R} Ω = ${Istr} A\nVerification: R = V/I = ${V} V ÷ ${Istr} A = ${R} Ω ✓ (matches the given resistance).`,
     { expected_numeric: `${Istr} A` })
 }
 
@@ -235,7 +235,7 @@ for (const [rs, V] of seriesParams) {
   const I = V / R
   add(`gv_ser_${rs.join('_')}_${V}`, SERIES_GROUP, 11, 'Science', 'Electricity', 'numerical', 3,
     `Resistors of ${rs.join(' Ω, ')} Ω are connected in series across a ${V} V battery. Find the total resistance and the current.`,
-    `Total resistance is ${R} Ω and the current is ${I} A.\nGiven: R₁ = ${rs[0]} Ω${rs.length > 1 ? `, R₂ = ${rs.slice(1).join(' Ω, Rₙ = ')} Ω` : ''}, V = ${V} V.\nSeries: R = R₁ + R₂ + … = ${rs.join(' + ')} = ${R} Ω. (The same current flows through every resistor.)\nCurrent: I = V/R = ${V} V ÷ ${R} Ω = ${I} A\nVerification: V = IR = ${I} A × ${R} Ω = ${V} V ✓ (matches the supply).`,
+    `Total resistance is ${R} Ω and the current is ${I} A.\nGiven: ${rs.map((r, idx) => `R${'₁₂₃₄₅₆'[idx]} = ${r} Ω`).join(', ')}, V = ${V} V.\nSeries: R = R₁ + R₂ + … = ${rs.join(' + ')} = ${R} Ω. (The same current flows through every resistor.)\nCurrent: I = V/R = ${V} V ÷ ${R} Ω = ${I} A\nVerification: V = IR = ${I} A × ${R} Ω = ${V} V ✓ (matches the supply).`,
     { expected_numeric: `${R} Ω` })
 }
 
