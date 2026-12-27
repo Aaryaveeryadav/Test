@@ -14,9 +14,9 @@ export type LearnLevel = 'easy' | 'medium' | 'hard'
 export const LEVEL_ORDER: LearnLevel[] = ['easy', 'medium', 'hard']
 
 const LEVEL_TEXT: Record<LearnLevel, string> = {
-  easy: 'FIRST EXPOSURE — plain, student-friendly language, one everyday example, no jargon. Build the core idea step by step.',
-  medium: 'SECOND PASS — connect the idea to related concepts, add the standard terminology, one worked example, common mistakes.',
-  hard: 'EXAM LEVEL — board-exam depth: precise definitions, edge cases, a multi-step worked problem, and how marks are typically earned.'
+  easy: 'FIRST EXPOSURE — plain, student-friendly language, one everyday example, no jargon. Build the core idea step by step. Keep the length fitted to the topic: a small topic needs a short explanation with a useful example, never padding.',
+  medium: 'SECOND PASS — connect the idea to related concepts, add the standard terminology, one worked example, common mistakes. Standard length: enough reasoning to follow, nothing repeated.',
+  hard: 'EXAM LEVEL — board-exam depth: precise definitions, edge cases, a multi-step worked problem, and how marks are typically earned. Give complete reasoning a board examiner would award full marks for.'
 }
 
 const LEVEL_FALLBACK_INTRO: Record<LearnLevel, string> = {
@@ -488,18 +488,10 @@ export function buildOfflineQuiz(
   return out
 }
 
-/** Deterministic short-answer grading: keyword overlap with the model answer. */
-export function gradeShortAnswer(modelAnswer: string, studentAnswer: string): boolean {
-  const normalize = (t: string) =>
-    t
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-      .split(/\s+/)
-      .filter((w) => w.length > 2)
-  const modelWords = new Set(normalize(modelAnswer))
-  if (modelWords.size === 0) return studentAnswer.trim().length > 0
-  const studentWords = normalize(studentAnswer)
-  if (studentWords.length === 0) return false
-  const hits = studentWords.filter((w) => modelWords.has(w)).length
-  return hits / modelWords.size >= 0.5 || studentWords.filter((w) => modelWords.has(w)).length >= Math.min(3, modelWords.size)
-}
+/**
+ * Short-answer grading moved to src/lib/quiz-grading.ts (pure module — testable
+ * without server-only imports): numeric path first (values, signs, fractions/
+ * decimals, units) with the original keyword-overlap behaviour preserved for
+ * non-numerical answers. Re-exported so every caller keeps its import path.
+ */
+export { gradeShortAnswer } from '@/lib/quiz-grading'

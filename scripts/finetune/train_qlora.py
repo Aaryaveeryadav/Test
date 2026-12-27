@@ -67,6 +67,8 @@ def main():
     ap.add_argument("--val", default=None)
     ap.add_argument("--base", default="unsloth/Llama-3.2-3B-Instruct",
                     help="small instruct base fits 4 GB; use Meta-Llama-3.1-8B-Instruct on ≥12 GB")
+    ap.add_argument("--revision", default=None,
+                    help="EXACT base revision (commit SHA or tag) — recorded in run-report.json for reproducibility")
     ap.add_argument("--out", required=True, help="adapter output dir (created; base never overwritten)")
     ap.add_argument("--epochs", type=float, default=3.0)
     ap.add_argument("--lr", type=float, default=2e-4)
@@ -101,6 +103,7 @@ def main():
         quantization_config=bnb,
         device_map="auto",
         torch_dtype="auto",
+        **({"revision": args.revision} if args.revision else {}),
     )
     model.config.use_cache = False
     model.gradient_checkpointing_enable()
@@ -152,6 +155,7 @@ def main():
 
     report = {
         "base_model": args.base,
+        "base_revision": args.revision or "UNPINNED — record the commit SHA for reproducibility",
         "adapter_dir": args.out,
         "train_rows": len(ds["train"]),
         "val_rows": len(ds[val_name]) if val_name else 0,

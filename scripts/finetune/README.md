@@ -19,7 +19,7 @@ that "knows" answers from weights instead of retrieval is a failure, not a win.
 
 | Stage | File | What it is |
 |---|---|---|
-| Curated seed | `eval/finetune/drafts/draft-train.jsonl` / `draft-val.jsonl` | 43 hand-written examples, ALL 13 chapters, all 4 qtypes (theory / numerical / ambiguous / out-of-scope), `status: draft_needs_teacher` |
+| Curated + generated drafts | `eval/finetune/drafts/draft-{train,val,test}.jsonl` | 218 Class 10 Science + Mathematics examples (165/35/18; independent test set); numerical/equation answers solver-verified; ALL `draft_needs_teacher` |
 | DB scaling | `scripts/eval/seed-draft-dataset.mjs` | pairs active PYQ questions with the best-matching approved textbook chunk → more drafts for the teacher |
 | Reviewed pool | `scripts/eval/build-finetune-dataset.mjs` | ONLY teacher-approved / teacher-corrected tutor answers (≥ 50 required) — the original, strictest source |
 
@@ -65,7 +65,12 @@ python3 scripts/finetune/train_qlora.py \
   --train eval/finetune/sft/sft_train.jsonl \
   --val   eval/finetune/sft/sft_val.jsonl \
   --base  unsloth/Llama-3.2-3B-Instruct \
+  --revision <commit-sha-of-the-base> \
   --out   finetune/adapters/sahayak-style-3b-2026XXXX
+
+The EXACT base revision is recorded in run-report.json (base_revision) — an
+adapter trained on an unpinned base is not reproducible and cannot be fairly
+compared.
 ```
 
 GPU reality check (single RTX 3050 4 GB laptop):

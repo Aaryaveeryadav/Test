@@ -111,7 +111,7 @@ export default async function PracticePage({
           <EmptyState
             title="No practice questions here yet"
             hint="Your teachers and the platform administrator add previous-year questions and practice sets. Meanwhile, the learning path and level checks work from the published topics."
-            action={{ href: '/student/learn', label: 'Open the learning path' }}
+            action={{ href: `/student/learn?pick=${subjectId}`, label: 'Open the learning path' }}
           />
         )
       ) : null}
