@@ -181,7 +181,19 @@ node --env-file=.env.local scripts/eval/compare-models.mjs --models "llama3.1:8b
 | QLoRA trainer/exporter syntax-checked | ✅ python AST; **training never run** (no GPU here) |
 | Model comparison run (base vs adapter) | ⏳ needs Ollama — run on the GPU PC |
 
-**Recorded baseline — llama3.1:8b on eval/golden-set.jsonl (2026-12-27, RTX 3050):**
+**Recorded baseline — llama3.1:8b on eval/golden-set.jsonl (2026-12-27, RTX 3050; second run with the fair scorer):**
+entries 10/10 · 0 errors · 0 parse failures · answer-case 100% ·
+mean coverage **58.8%** (was 55.3% with the old strict scorer) · citations
+**10/10 answers, 0 invalid** (was 8/10 clean — the CITATION DISCIPLINE line
+landed) · retrieval **100% hit, first-hit rank 1.0** (chapter-honest
+matching) · format compliance 70% (g03, g07, g08 — real contract problems in
+this run's outputs, now named inline) · p50 135 s, p95 186 s. Per-entry
+variance is large at temp 0.2 (g04 50→25, g08 75→50, g10 0→20) — multi-point
+theory answers are UNSTABLE on the base model; that instability is the
+fine-tune target. g10 remains the weakest (20%).
+
+First-run record (old scorer, superseded): coverage 55.3%, citations 8/10
+clean, format 80%, hit 90% rank 1.33, p50 131 s p95 195 s.
 entries 10/10 completed · parse failures 0 · answer-case accuracy 100% ·
 mean expected-point coverage **55.3%** · citation validity 8/10 clean
 (2 answers cited passage IDs that were not provided — the app's guardrails
