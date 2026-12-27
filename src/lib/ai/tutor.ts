@@ -10,6 +10,7 @@ import { renderApproachesMarkdown, type StoredApproach } from '@/lib/answer-form
 import { questionKey } from '@/lib/answer-store'
 import type { AnswerCase, Citation } from '@/lib/types'
 import { createFlightMap, singleFlight } from '@/lib/single-flight'
+import { approachesConsistent } from '@/lib/answer-agreement'
 
 /**
  * Shared prompt + generation settings live in scripts/tutor-prompt.json (the
@@ -355,16 +356,16 @@ async function answerQuestionDirect(
     }
   }
 
-  // ---- Deterministic maths solver (Mathematics subjects only) ---------------
-  // Class 10 maths questions with supported exact forms (linear, quadratic
-  // with rational roots, 2x2 systems, pure arithmetic) are solved EXACTLY —
-  // no model tokens, no hallucinated arithmetic. Unsupported questions fall
-  // through to the normal RAG tutor below. Science numericals keep the model
-  // path (they need units, formulas and RAG context).
-  if (/math/i.test(scope.subjectName)) {
-    const math = trySolveMath(req.question)
-    if (math) return buildMathResult(math, scope)
-  }
+  // ---- Deterministic maths solver (ANY subject) ------------------------------
+  // Supported exact forms (linear, quadratic with rational roots, 2x2 systems,
+  // pure arithmetic) are solved EXACTLY — no model tokens, no hallucinated
+  // arithmetic. This runs BEFORE the subject gate on purpose: a maths equation
+  // typed into a Science chat used to reach the model, which answered with
+  // contradictory steps (steps said x = 7 while the summary said x = 4). The
+  // solver refuses prose, so Science word problems (units, formulas, RAG)
+  // still take the model path unchanged.
+  const math = trySolveMath(req.question)
+  if (math) return buildMathResult(math, scope)
 
   const { passages, semantic } = await retrievePassages({
     query: req.question,
@@ -497,6 +498,14 @@ async function answerQuestionDirect(
     }
     const citations = buildCitations(valid, passageIndex as Map<string, RetrievedPassage>, scope, chapterTitles)
     const finalApproaches = cleanApproaches(approaches)
+    // Self-contradiction guard: the model sometimes writes approaches whose
+    // final answers disagree (or contradict the summary). We cannot regenerate
+    // here — surface it honestly instead of presenting conflicting results.
+    if (!approachesConsistent([summary, ...finalApproaches.map((a) => a.answer)])) {
+      needsFollowup = needsFollowup
+        ? `${needsFollowup} Note: the approaches above gave different final results — trust the worked steps and re-check this one with your teacher.`
+        : 'Heads up: the approaches above gave different final results — trust the worked steps and re-check this one with your teacher.'
+    }
     const finalSummary =
       answerCase === 'application'
         ? summary || (concept ? `${concept} — application practice` : '')
@@ -524,6 +533,11 @@ async function answerQuestionDirect(
   if (answerCase === 'application') {
     if (!concept) concept = scope.allowedTopics[0]?.title ?? scope.subjectName
     const finalApproaches = cleanApproaches(approaches)
+    if (!approachesConsistent([summary, ...finalApproaches.map((a) => a.answer)])) {
+      needsFollowup = needsFollowup
+        ? `${needsFollowup} Note: the approaches above gave different final results — trust the worked steps and re-check this one with your teacher.`
+        : 'Heads up: the approaches above gave different final results — trust the worked steps and re-check this one with your teacher.'
+    }
     return {
       answer_case: 'application',
       label: 'Application / Extension',

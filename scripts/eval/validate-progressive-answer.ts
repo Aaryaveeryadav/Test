@@ -13,6 +13,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createFlightMap, singleFlight } from '../../src/lib/single-flight.ts'
+import { answersAgree, approachesConsistent } from '../../src/lib/answer-agreement.ts'
 import {
   appendApproachesMd,
   countApproachesInMd,
@@ -170,6 +171,26 @@ await test('prompt JSON: single_approach_contract exists, NOT in default render 
   assert.ok(!p._render_order.includes('single_approach_contract'), 'eval must keep rendering the FULL contract by default')
   assert.ok(p._render_order.includes('four_approach_contract'), 'four_approach_contract must stay in the eval render order')
   assert.match(p.version, /v6$/, 'prompt version should be bumped to v6')
+})
+
+await test('answer-agreement: same-result phrasings agree (containment, overlap, fraction=decimal)', () => {
+  assert.equal(answersAgree('I = 2 A', '2 A'), true)
+  assert.equal(answersAgree('2 A', 'The current is 2 amperes'), true)
+  assert.equal(answersAgree('3/4', '0.75'), true)
+  assert.equal(answersAgree('x = 4', 'so x equals 4'), true)
+})
+
+await test('answer-agreement: contradictions are detected (value, unit, none)', () => {
+  assert.equal(answersAgree('2 A', '3 A'), false, 'different values must disagree')
+  assert.equal(answersAgree('2 A', '2 V'), false, 'same value wrong unit must disagree')
+  assert.equal(answersAgree('x = 7', 'x = 4'), false, 'the screenshot contradiction must be caught')
+})
+
+await test('answer-agreement: approachesConsistent covers summary vs approaches', () => {
+  assert.equal(approachesConsistent(['x = 7', 'x = 7', 'The value of x is 7.']), true)
+  // the screenshot shape: summary/answer say 4 while the worked approach says 7
+  assert.equal(approachesConsistent(['The value of x is 4.', '4', 'x = 7']), false)
+  assert.equal(approachesConsistent(['only one']), true)
 })
 
 console.log(`\n=== Result: ${passed} passed, ${failed} failed ===`)
