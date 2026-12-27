@@ -82,6 +82,9 @@ for (const entry of entries) {
       continue
     }
     row.resolved = { subject_id: scope.subjectId, chapter_id: scope.chapterId, board: scope.boardName, board_matched: scope.boardMatched }
+    // Chapter titles for honest retrieval-hit matching (see retrievalHit).
+    const { data: chapterRows } = await admin.from('chapters').select('id, title').eq('subject_id', scope.subjectId)
+    const chapterTitles = new Map((chapterRows ?? []).map((c) => [c.id, c.title]))
     if (scope.hasChapters === false) {
       row.skipped = 'subject_has_no_chapters_in_db'
       results.push(row)
@@ -97,7 +100,7 @@ for (const entry of entries) {
     })
     row.semantic_available = semantic
     row.passages_returned = passages.length
-    row.retrieval = retrievalHit(entry, passages)
+    row.retrieval = retrievalHit(entry, passages, chapterTitles)
     if (passages.length === 0) retrievalBlocked++
 
     // --- answer ---
