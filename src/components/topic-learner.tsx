@@ -126,6 +126,11 @@ export function LearningSession({
         setResult(null)
         setStep('quiz')
       } catch (err) {
+        // Leave the 'loading' step, or the "Preparing your next step…" spinner
+        // keeps spinning forever under the error card (test modes never set a
+        // non-loading step on failure). 'explain' renders the error + Retry and
+        // nothing else in test modes.
+        setStep('explain')
         setError(err instanceof Error ? err.message : 'Could not start the quiz.')
       } finally {
         setBusy(false)

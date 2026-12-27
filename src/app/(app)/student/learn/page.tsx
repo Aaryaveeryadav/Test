@@ -17,7 +17,7 @@ const STATUS_BADGE: Record<string, { label: string; tone: 'slate' | 'amber' | 'g
 export default async function LearnPage({
   searchParams
 }: {
-  searchParams: Promise<{ topic?: string; chapter?: string; subject?: string }>
+  searchParams: Promise<{ topic?: string; chapter?: string; subject?: string; pick?: string }>
 }) {
   const params = await searchParams
   const profile = await requireRole('student')
@@ -313,11 +313,19 @@ export default async function LearnPage({
 
   const anyStarted = [...progressMap.values()].length > 0
 
+  // ?pick=<subjectId> keeps the subject the student came from at the top of
+  // the picker without starting anything (?subject= hosts a mixed test).
+  const pick = params.pick && ctx.subjects.some((s) => s.id === params.pick) ? params.pick : null
+  const pickedSubject = pick ? ctx.subjects.find((s) => s.id === pick) ?? null : null
+  const orderedChapters = pick
+    ? [...allChapters].sort((a, b) => (b.subject.id === pick ? 1 : 0) - (a.subject.id === pick ? 1 : 0))
+    : allChapters
+
   return (
     <>
       <PageHeader
         title="Learning path"
-        subtitle={`Pick any topic — the tutor teaches it in three levels (easy → medium → hard) with a short check after each level. A level needs ${settings.mastery_threshold}% to pass.`}
+        subtitle={`Pick any topic — the tutor teaches it in three levels (easy → medium → hard) with a short check after each level. A level needs ${settings.mastery_threshold}% to pass.${pickedSubject ? ` ${pickedSubject.name} is shown first.` : ''}`}
       />
       <MetaChips
         className="mb-4"
@@ -327,7 +335,7 @@ export default async function LearnPage({
           ['Academic year', ctx.academicYear]
         ]}
       />
-      {allChapters.map(({ subject, chapters, overrides }, subjectIndex) => {
+      {orderedChapters.map(({ subject, chapters, overrides }, subjectIndex) => {
         const topicIds = chapters.flatMap((c) => c.topics.map((t) => t.id)).filter((id) => overrides.get(id) !== 'excluded')
         const masteredCount = topicIds.filter((id) => progressMap.get(id)?.status === 'mastered').length
         return (

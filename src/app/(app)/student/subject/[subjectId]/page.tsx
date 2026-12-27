@@ -49,7 +49,7 @@ export default async function SubjectPage({ params }: { params: Promise<{ subjec
             <Link href={`/student/tutor?subject=${subjectId}`} className="btn-primary">
               Ask the tutor
             </Link>
-            <Link href="/student/learn" className="btn-secondary">
+            <Link href={`/student/learn?pick=${subjectId}`} className="btn-secondary">
               Learn a topic
             </Link>
             <Link href={`/student/learn?subject=${subjectId}`} className="btn-secondary">

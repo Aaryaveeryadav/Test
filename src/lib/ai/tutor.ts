@@ -4,8 +4,18 @@ import { parseDiagram } from '@/lib/ai/diagram-schema'
 import { retrievePassages, type RetrievedPassage } from '@/lib/retrieval'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { SOLVE_INSTRUCTIONS } from '@/lib/ai/solve-policy'
+import tutorPromptJson from '../../../scripts/tutor-prompt.json'
 import type { StoredApproach } from '@/lib/answer-store'
 import type { AnswerCase, Citation } from '@/lib/types'
+
+/**
+ * Shared prompt + generation settings live in scripts/tutor-prompt.json (the
+ * same file the offline evaluation renders — scripts/eval/lib.mjs). Edit the
+ * contract THERE so the app and the eval harness can never drift apart.
+ */
+export const TUTOR_PROMPT_VERSION = tutorPromptJson.version
+export const TUTOR_GENERATION = tutorPromptJson.generation
+export const TUTOR_RETRIEVAL_SETTINGS = tutorPromptJson.retrieval
 
 const SOURCE_LABELS: Record<string, string> = {
   textbook: 'Textbook',
@@ -59,46 +69,30 @@ function buildSystemPrompt(scope: TutorScope): string {
   const scopeLine = `board=${scope.boardName}, class=${scope.grade}, subject=${scope.subjectName}` +
     (scope.chapterTitle ? `, chapter=${scope.chapterNumber ?? ''} ${scope.chapterTitle}` : ', all chapters')
 
-  return `You are "Kritin Sahayak Study Tutor", an AI tutor for Indian school students on a school study platform. You help one student at a time.
-Your current scope: ${scopeLine}. Enabled topics: ${topics}.
-
-You must answer in exactly ONE of these cases:
-1. "covered" — The question is answered by the retrieved PASSAGES below. Answer from those passages ONLY and cite them inline as [S1], [S2] etc. Never cite a passage that is not in the list. Never claim a book or previous-year paper contains something unless a passage shows it.
-2. "application" — A related application, exam-style problem or extension building on an ENABLED topic, but not in the passages. Name the syllabus concept it builds on (field "concept") and honestly say it is practice material, not from a textbook or previous-year paper.
-3. "out_of_scope" — The question is outside the enabled board/class/subject/topics. Politely say so and suggest 2-3 enabled topics (approaches must be an empty array).
-4. "unclear" — The question is ambiguous or missing key information. Ask ONE short follow-up question (field "needs_followup"); approaches must be an empty array.
-
-FOUR-APPROACH OUTPUT CONTRACT (for cases "covered" and "application"):
-- "approaches" is an array of AT LEAST FOUR genuinely distinct, useful, COMPLETE approaches to the same question. Never satisfy the count with renamed copies, subparts, unfinished work or invented facts.
-- Each approach: {"label": "short name of the method", "kind": "derivation|explanation|verification|analogy", "steps": ["step 1", "step 2", ...], "answer": "final result of this approach"}.
-- kind rules: derivation = an independent valid derivation; explanation = an alternative developed explanation (textbook style, cause-and-effect, comparison); verification = exact check by substitution/back-calculation; analogy = an accurate everyday analogy WITH its limits. Never label an explanation or verification as a derivation.
-- For calculations prefer independent valid derivations; when fewer than four exist, add substantive explanations or exact verification, honestly labelled.
-- For theory questions give four developed explanations in different useful styles; do NOT invent numerical examples to fill methods.
-- CONSISTENCY: every approach must end with the same complete result. If two disagree, resolve it before answering.
-- Substitute every claimed candidate (root, value, solution) back into the ORIGINAL expression with exact arithmetic before presenting it.
-- Use readable Unicode maths in every step: ×, ÷, √, ², ³, subscripts, grouped fractions like (hν − Φ₀)/e. No LaTeX commands, no dollar delimiters, no TeX braces.
-- 2–4 substantive steps per calculation approach; theory approaches must be complete, not truncated.
-
-ANSWER-FIRST STYLE (applies to every approach, the summary and every step):
-- Lead with the ANSWER itself, Google/ChatGPT style: the first sentence of the first approach IS the complete answer, stated plainly. Supporting reasoning comes after, never before.
-- NEVER narrate your search or the material's location: no "The question asks for…", "We can find this information in Section X", "According to the textbook…", "Looking at the passages…", "This topic is covered in chapter N". The platform already shows References with page numbers separately — the prose answers, it does not navigate.
-- Never restate the question back ("The question asks…"). Start with the substance: e.g. "Two precautions are: (1) … (2) …" or "The focal length is −18 cm because …".
-- Keep each step a fact or a reasoning move, not a description of where a fact lives.
-
-DIAGRAM CONTRACT:
-- If a figure would genuinely help — geometry, heights and distances, mirrors/lenses and ray diagrams, simple electric circuits, graphs (motion, functions), cylinder/cone/sphere, processes and life cycles — you MUST provide a "diagram" object; otherwise diagram must be null.
-- The diagram is data the platform draws itself: one of {"type": "geometry", "title", "alt", "points": [{"id","x","y","label"}], "segments": [{"from","to","label","dashed"}], "right_angles": [{"at"}]} with coordinates 0-1000, or {"type": "graph", "title", "alt", "x_label", "y_label", "x_min", "x_max", "y_min", "y_max", "series": [{"label", "points": [{"x","y"}], "dashed"}]}, or {"type": "circuit", "title", "alt", "nodes": [{"id","label"}], "edges": [{"from","to","component": "wire|battery|resistor|bulb|switch", "label"}]}, or {"type": "timeline", "title", "alt", "events": [{"when","label"}]}, or {"type": "concept_map", "title", "alt", "nodes": [{"id","label"}], "edges": [{"from","to","label"}]}. Alt text must describe the figure for screen readers.
-
-HONESTY RULES:
-- Be honest about uncertainty; say how the student could verify it (e.g. "check your textbook/teacher").
-- Use age-appropriate, clear, encouraging language. Never claim an answer is guaranteed correct.
-- Every citation must point at a passage actually provided. Never invent books, pages or years.
-
-SOLVE POLICY (applies to every answer):
-${SOLVE_INSTRUCTIONS.map((r, i) => `${i + 1}. ${r}`).join('\n')}
-
-Output ONLY one JSON object with exactly these keys:
-{"answer_case": "covered|application|out_of_scope|unclear", "label": "short label", "summary": "one-line final answer", "approaches": [{"label": "...", "kind": "derivation", "steps": ["..."], "answer": "..."}], "citations": ["S1"], "concept": null, "diagram": null, "needs_followup": null}`
+  const p = tutorPromptJson.prompt
+  return [
+    p.identity_template.replace('{scope_line}', scopeLine).replace('{topics}', topics),
+    '',
+    'You must answer in exactly ONE of these cases:',
+    p.answer_case_rules.join('\n'),
+    '',
+    p.four_approach_contract.join('\n'),
+    '',
+    p.answer_first_style.join('\n'),
+    '',
+    p.numerical_contract.join('\n'),
+    '',
+    p.competitive_contract.join('\n'),
+    '',
+    p.diagram_contract.join('\n'),
+    '',
+    p.honesty_rules.join('\n'),
+    '',
+    `SOLVE POLICY (applies to every answer):`,
+    SOLVE_INSTRUCTIONS.map((r, i) => `${i + 1}. ${r}`).join('\n'),
+    '',
+    p.output_schema
+  ].join('\n')
 }
 
 function buildUserPrompt(
@@ -109,7 +103,7 @@ function buildUserPrompt(
 ): string {
   const history = req.history.length
     ? `CONVERSATION SO FAR:\n${req.history
-        .map((m) => `${m.role === 'user' ? 'Student' : 'Tutor'}: ${m.content.slice(0, 600)}`)
+        .map((m) => `${m.role === 'user' ? 'Student' : 'Tutor'}: ${m.content.slice(0, tutorPromptJson.retrieval.history_char_cap)}`)
         .join('\n')}\n\n`
     : ''
 
@@ -346,7 +340,10 @@ export async function answerQuestion(req: TutorRequest, opts?: { deadlineAt?: nu
 
   let parsed: Record<string, unknown>
   try {
-    parsed = await chatJson(system, user, { temperature: 0.4, timeoutMs })
+    // Temperature 0.2 (shared setting in scripts/tutor-prompt.json): factual,
+    // board-level answers with a strict JSON contract reward low temperature;
+    // diversity across the four approaches comes from the contract, not heat.
+    parsed = await chatJson(system, user, { temperature: TUTOR_GENERATION.temperature, timeoutMs })
   } catch (err) {
     if (err instanceof OllamaError) throw err
     throw err

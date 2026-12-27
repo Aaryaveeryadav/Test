@@ -1,0 +1,146 @@
+# Tutor AI pipeline — prompt, generation settings, datasets, fine-tuning, evaluation
+
+This document is the single map of how the tutor's AI works, how it is
+measured, and how a fine-tuned candidate may (someday) replace the base
+model. Nothing here changes the production model configuration; every step
+that could is marked **[manual]**.
+
+---
+
+## 1. Shared prompt and generation settings (single source of truth)
+
+`scripts/tutor-prompt.json` — version `four-approaches-v3` — holds:
+
+| Block | Contents |
+|---|---|
+| `generation` | **temperature 0.2**, `num_ctx` 8192, `num_predict` 1536, `keep_alive` 30m, JSON mode |
+| `retrieval` | `match_count` 6 (k), `rrf_k` 60, passage cap 900 chars, history cap 400 chars |
+| `prompt.*` | identity template, the four `answer_case` rules, FOUR-APPROACH contract, ANSWER-FIRST style, NUMERICAL contract (formula → substitution with units → arithmetic → final answer with unit; arithmetic re-checked), COMPETITIVE labelling (`[Competitive] ` prefix), DIAGRAM contract (essential figures **or explicit student request**), honesty rules, output schema |
+
+Consumers:
+- **App**: `src/lib/ai/tutor.ts` imports the JSON and renders the system
+  prompt; `src/lib/ai/ollama.ts` reads temperature/`num_predict`
+  (env override `AI_NUM_PREDICT`).
+- **Evaluation**: `scripts/eval/lib.mjs` renders the SAME blocks. The parity
+  rule is enforced by construction — change the contract only in the JSON.
+
+Parity guardrail: the formatting tests (`scripts/eval/validate-tutor-output.mjs`)
+run the eval's deterministic checks against fixture outputs; if the mirror and
+the app drift, the golden-set numbers stop being meaningful.
+
+## 2. Answer flow (unchanged product behaviour)
+
+1. Route (`/api/tutor`) → scope guard → answer-store lookup (instant cached
+   answers) → hybrid retrieval (pgvector + FTS, RRF-fused, approved chunks
+   only, teacher-excluded topics filtered) → `answerQuestion()`.
+2. The model answers in exactly one of four cases: `covered` (grounded,
+   [S#] citations validated against provided passages — invalid markers are
+   stripped and a claimed coverage with zero valid citations downgrades to
+   `application`), `application` (honest practice extension, never presented
+   as book/PYQ content), `out_of_scope`, `unclear`.
+3. Student UI (`tutor-chat.tsx` `ApproachFlow`): ONE approach at a time →
+   "Did you understand? → Yes — quiz me" → pop quiz from `/api/learning` →
+   pass ≥ threshold updates progress and unlocks the next approach; struggle
+   → re-read / ask for a different explanation. Up to four genuinely distinct
+   approaches. Teacher reviews and corrections surface on the message.
+4. Chat history, stored answers and the teacher-review pipeline are
+   untouched — saved answers keep rendering (the markdown parser is
+   version-tolerant; old messages without approach sections render as plain
+   markdown).
+
+## 3. Fine-tuning data lifecycle (QLoRA, Class 10 Science)
+
+**Rule: only teacher-reviewed rows ever become training data. Nothing has
+been trained.** Sources, in trust order:
+
+1. `scripts/eval/build-finetune-dataset.mjs` — teacher-approved/corrected
+   tutor answers from `teacher_reviews` (≥ 50 required, PII-scrubbed,
+   deterministic 10 % holdout).
+2. Curated seed (prepared, **draft**): `eval/finetune/drafts/draft-train.jsonl`
+   (38) + `draft-val.jsonl` (5) — 43 hand-written examples covering **all 13
+   chapters** and all four question types (34 theory / 5 numerical / 2
+   ambiguous / 2 out-of-scope), `status: draft_needs_teacher`.
+3. `scripts/eval/seed-draft-dataset.mjs` — scales drafts by pairing active
+   PYQ questions with the best-matching approved textbook chunk
+   (**textbook/teacher-notes chunks only** — PYQ chunks contain the question
+   text and are excluded; this was a real failure caught during review).
+
+Teacher review = set `metadata.reviewed_by` (and `reviewed_at`) on approved
+rows. Checklist: facts correct, units everywhere on numericals, answer-first
+openings, no invented citations, DB-pairing rows actually answer the question.
+
+Validate anytime (no GPU needed):
+
+```bash
+node scripts/eval/validate-dataset.mjs eval/finetune/drafts/draft-train.jsonl eval/finetune/drafts/draft-val.jsonl
+python3 scripts/finetune/prepare_sft.py --validate-only --train eval/finetune/drafts/draft-train.jsonl --val eval/finetune/drafts/draft-val.jsonl
+```
+
+Current gate result: **43 valid rows, 0 trainable** — every row awaits
+`reviewed_by`. `prepare_sft.py` refuses unreviewed rows; `train_qlora.py`
+refuses to run on empty/`UNREVIEWED` training files.
+
+## 4. Training and export
+
+Full guide: `scripts/finetune/README.md`. Short form:
+
+- `scripts/finetune/train_qlora.py` — 4-bit NF4 QLoRA (peft + trl +
+  bitsandbytes), LoRA r16 α32 on all attention+MLP projections, seq 1024,
+  batch 1 × grad-accum 8, cosine LR 2e-4, 3 epochs. Saves the **adapter
+  separately** (`finetune/adapters/<run>/` + `run-report.json`); the base
+  model is never overwritten.
+- Hardware: Llama-3.2-3B QLoRA fits the RTX 3050 4 GB; Llama-3.1-8B needs
+  ≥ 12 GB (same script, `--base meta-llama/Meta-Llama-3.1-8B-Instruct`).
+- `scripts/finetune/export_ollama.py` — builds a Modelfile with the shared
+  generation settings and `ollama create sahayak-sft` (adapter import, or
+  `--merge` → GGUF). Creates a NEW tag only.
+- **[manual]** Promotion = a human sets `OLLAMA_CHAT_MODEL=sahayak-sft` in
+  `.env.local` AFTER the candidate wins the comparison below. Nothing in the
+  repo edits that setting.
+
+## 5. Evaluation and comparison
+
+- Golden scoring set: `eval/golden-set.jsonl` — the 10 approved questions
+  (heater/cord, sky blue, sunset red, Fe + H₂O balance, stomata, double
+  circulation, 12 V ÷ 6 Ω current, 4∥6 Ω equivalent resistance, laws of
+  reflection, recessive trait in F2) with teacher-authored expected points.
+- Held-out set: `eval/golden-holdout.jsonl` — 8 questions (incl. one
+  ambiguous → `unclear` and one out-of-scope → refusal) used ONLY for the
+  final base-vs-adapter comparison, never during tuning.
+- Runners: `scripts/eval/run-tutor-eval.mjs` (retrieval + correctness +
+  citations + format + reliability per model) and
+  `scripts/eval/compare-models.mjs` (head-to-head, identical retrieval,
+  VRAM residency, latency p50/p95, decision rule in every report).
+- Metrics measured: scientific correctness (expected-point coverage),
+  completeness, board-level relevance (answer-case accuracy), citation
+  accuracy, JSON formatting, response time, teacher approval (the report is
+  reviewed by a human; the harness never auto-approves).
+
+```bash
+node --env-file=.env.local scripts/eval/run-tutor-eval.mjs --golden eval/golden-set.jsonl
+node --env-file=.env.local scripts/eval/compare-models.mjs --models "llama3.1:8b,sahayak-sft"
+```
+
+## 6. Legacy compatibility notes
+
+- Saved answers (answer_store) and teacher reviews keep their schema; the
+  answer-first style and the shared contract changed only PROMPT TEXT.
+- The eval prompt mirror now renders from the same JSON — old stored
+  generations remain parseable because `renderApproachesMarkdown` and the
+  client `ApproachFlow` parser are unchanged.
+- `TEMPERATURE`/`NUM_CTX` moved to `tutor-prompt.json`; `lib.mjs` re-exports
+  the same names, so older invocations still work.
+
+## 7. Verified vs needs-live-verification
+
+| Item | Status |
+|---|---|
+| Shared prompt renders in app + eval (JSON import, version 4-approaches-v3) | ✅ typechecked; unit-tested via formatting tests |
+| Temperature 0.2, `num_predict` 1536 in app + eval calls | ✅ code; needs a live sanity question |
+| Formatting tests (12 fixtures incl. LaTeX/units/citation/competitive) | ✅ 12/12 pass locally |
+| Golden + holdout sets authored (10 + 8, 13-chapter coverage) | ✅ validated JSONL |
+| Draft datasets (43 rows, 13 chapters, 4 qtypes) + validators | ✅ validators pass; **teacher review pending** |
+| QLoRA trainer/exporter syntax-checked | ✅ python AST; **training never run** (no GPU here) |
+| Model comparison run (base vs adapter) | ⏳ needs Ollama — run on the GPU PC |
+| Live tutor behaviour at temperature 0.2 (quality/latency) | ⏳ run after deploy: ask 2–3 questions, compare with previous answers |
+| Learning-session spinner fix, subject-preserving links | ✅ fixed; needs a quick click-through on prod |

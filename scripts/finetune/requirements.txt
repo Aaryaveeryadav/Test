@@ -1,0 +1,15 @@
+# QLoRA fine-tuning environment — install OUTSIDE the Next.js project
+# (a dedicated venv/conda env is recommended; these are heavy CUDA packages
+# and are NOT runtime dependencies of the Sahayak web app).
+#
+# Python >= 3.10, CUDA 12.x GPU required for training.
+torch>=2.4.0
+transformers>=4.44.0
+datasets>=2.20.0
+accelerate>=0.34.0
+peft>=0.12.0
+trl>=0.11.0
+bitsandbytes>=0.43.0
+sentencepiece>=0.2.0
+# Optional — only for path B (merged GGUF export):
+#   llama.cpp conversion uses the llama.cpp repo directly, not pip.

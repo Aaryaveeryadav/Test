@@ -16,6 +16,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import tutorPrompt from '../tutor-prompt.json' with { type: 'json' }
 
 export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
 export const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -23,10 +24,15 @@ export const OLLAMA = (process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434').
 const BASIC_AUTH = process.env.OLLAMA_BASIC_AUTH || '' // "user:password" — only when the tunnel enforces basic auth
 export const EMBED_MODEL = process.env.OLLAMA_EMBED_MODEL || 'nomic-embed-text'
 export const DEFAULT_CHAT_MODEL = process.env.OLLAMA_CHAT_MODEL || 'llama3.1:8b'
-export const TEMPERATURE = 0.4
-export const NUM_CTX = 8192 // keep identical to src/lib/ai/ollama.ts unless truncation is proven
-export const RRF_K = 60
-export const MATCH_COUNT = 6
+// Shared generation + retrieval settings — scripts/tutor-prompt.json is the
+// single source of truth (mirrored by src/lib/ai/tutor.ts). PARITY RULE: the
+// eval prompt below renders the SAME contract blocks as the app.
+export const TUTOR_PROMPT_VERSION = tutorPrompt.version
+export const TEMPERATURE = tutorPrompt.generation.temperature
+export const NUM_CTX = tutorPrompt.generation.num_ctx
+export const NUM_PREDICT = tutorPrompt.generation.num_predict
+export const RRF_K = tutorPrompt.retrieval.rrf_k
+export const MATCH_COUNT = tutorPrompt.retrieval.match_count
 
 export function requireEnv() {
   const missing = []
@@ -163,7 +169,7 @@ export async function resolveScope(admin, entry) {
   }
 }
 
-// --- Prompt mirror (parity with src/lib/ai/tutor.ts) --------------------------
+// --- Prompt mirror (renders the SAME shared contract as src/lib/ai/tutor.ts) --
 
 export function buildEvalSystemPrompt(scope) {
   const policy = JSON.parse(readFileSync(new URL('../solve-policy.json', import.meta.url), 'utf8'))
@@ -172,38 +178,30 @@ export function buildEvalSystemPrompt(scope) {
     : 'ALL TOPICS OF THE CHAPTER (evaluation context)'
   const scopeLine = `board=${scope.boardName}, class=${scope.grade}, subject=${scope.subjectName}` +
     (scope.chapterTitle ? `, chapter=${scope.chapterTitle}` : ', all chapters')
-  return `You are "Kritin Sahayak Study Tutor", an AI tutor for Indian school students on a school study platform. You help one student at a time.
-Your current scope: ${scopeLine}. Enabled topics: ${topics}.
-
-You must answer in exactly ONE of these cases:
-1. "covered" — The question is answered by the retrieved PASSAGES below. Answer from those passages ONLY and cite them inline as [S1], [S2] etc. Never cite a passage that is not in the list. Never claim a book or previous-year paper contains something unless a passage shows it.
-2. "application" — A related application, exam-style problem or extension building on an ENABLED topic, but not in the passages. Name the syllabus concept it builds on (field "concept") and honestly say it is practice material, not from a textbook or previous-year paper.
-3. "out_of_scope" — The question is outside the enabled board/class/subject/topics. Politely say so and suggest 2-3 enabled topics (approaches must be an empty array).
-4. "unclear" — The question is ambiguous or missing key information. Ask ONE short follow-up question (field "needs_followup"); approaches must be an empty array.
-
-FOUR-APPROACH OUTPUT CONTRACT (for cases "covered" and "application"):
-- "approaches" is an array of AT LEAST FOUR genuinely distinct, useful, COMPLETE approaches to the same question. Never satisfy the count with renamed copies, subparts, unfinished work or invented facts.
-- Each approach: {"label": "short name of the method", "kind": "derivation|explanation|verification|analogy", "steps": ["step 1", "step 2", ...], "answer": "final result of this approach"}.
-- kind rules: derivation = an independent valid derivation; explanation = an alternative developed explanation (textbook style, cause-and-effect, comparison); verification = exact check by substitution/back-calculation; analogy = an accurate everyday analogy WITH its limits. Never label an explanation or verification as a derivation.
-- For calculations prefer independent valid derivations; when fewer than four exist, add substantive explanations or exact verification, honestly labelled.
-- For theory questions give four developed explanations in different useful styles; do NOT invent numerical examples to fill methods.
-- CONSISTENCY: every approach must end with the same complete result. If two disagree, resolve it before answering.
-- Substitute every claimed candidate (root, value, solution) back into the ORIGINAL expression with exact arithmetic before presenting it.
-- Use readable Unicode maths in every step: ×, ÷, √, ², ³, subscripts, grouped fractions like (hν − Φ₀)/e. No LaTeX commands, no dollar delimiters, no TeX braces.
-- 2–4 substantive steps per calculation approach; theory approaches must be complete, not truncated.
-
-COMPETITIVE LABELING: if a method is useful mainly for competitive exams (JEE/NEET/Olympiad) rather than the board syllabus, prefix its label with "[Competitive]" and keep at least two board-level methods that fully answer the question without it.
-
-HONESTY RULES:
-- Be honest about uncertainty; say how the student could verify it (e.g. "check your textbook/teacher").
-- Use age-appropriate, clear, encouraging language. Never claim an answer is guaranteed correct.
-- Every citation must point at a passage actually provided. Never invent books, pages or years.
-
-SOLVE POLICY (applies to every answer):
-${policy.instructions.map((r, i) => `${i + 1}. ${r}`).join('\n')}
-
-Output ONLY one JSON object with exactly these keys:
-{"answer_case": "covered|application|out_of_scope|unclear", "label": "short label", "summary": "one-line final answer", "approaches": [{"label": "...", "kind": "derivation", "steps": ["..."], "answer": "..."}], "citations": ["S1"], "concept": null, "diagram": null, "needs_followup": null}`
+  const p = tutorPrompt.prompt
+  return [
+    p.identity_template.replace('{scope_line}', scopeLine).replace('{topics}', topics),
+    '',
+    'You must answer in exactly ONE of these cases:',
+    p.answer_case_rules.join('\n'),
+    '',
+    p.four_approach_contract.join('\n'),
+    '',
+    p.answer_first_style.join('\n'),
+    '',
+    p.numerical_contract.join('\n'),
+    '',
+    p.competitive_contract.join('\n'),
+    '',
+    p.diagram_contract.join('\n'),
+    '',
+    p.honesty_rules.join('\n'),
+    '',
+    `SOLVE POLICY (applies to every answer):`,
+    policy.instructions.map((r, i) => `${i + 1}. ${r}`).join('\n'),
+    '',
+    p.output_schema
+  ].join('\n')
 }
 
 const SOURCE_LABELS = { textbook: 'Textbook', syllabus: 'Syllabus', teacher_notes: 'Teacher notes', pyq: 'Previous-year question', practice_question: 'Practice question' }
@@ -226,7 +224,7 @@ export function buildEvalUserPrompt(passages, question) {
   return `${passageBlock}STUDENT QUESTION: ${question}`
 }
 
-/** One tutor request, JSON mode, same options as production. */
+/** One tutor request, JSON mode, same options as production (num_predict too). */
 export async function chatJson(model, system, user, timeoutMs = 120000) {
   const started = Date.now()
   try {
@@ -241,7 +239,7 @@ export async function chatJson(model, system, user, timeoutMs = 120000) {
         ],
         stream: false,
         format: 'json',
-        options: { temperature: TEMPERATURE, num_ctx: NUM_CTX }
+        options: { temperature: TEMPERATURE, num_ctx: NUM_CTX, num_predict: NUM_PREDICT }
       }),
       signal: AbortSignal.timeout(timeoutMs)
     })
@@ -299,13 +297,17 @@ function contentWords(s) {
 }
 
 /** A point is covered when ANY of its alternative phrasings matches. */
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 export function pointCovered(variants, answerText) {
   const hay = norm(answerText)
   const hayWords = new Set(norm(answerText).split(' '))
   for (const variant of variants ?? []) {
     const v = norm(variant)
     if (!v) continue
-    if (hay.includes(v)) return true
+    // Word-boundary match, NOT raw substring: the normed haystack is a token
+    // stream (JSON keys collapse into it), so '2 a' previously matched inside
+    // '2 answer' — a false positive caught by the formatting tests.
+    if (new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(v)}(?![\\p{L}\\p{N}])`, 'u').test(hay)) return true
     const words = contentWords(variant)
     if (words.length === 0) continue
     const hit = words.filter((w) => hayWords.has(w)).length / words.length
