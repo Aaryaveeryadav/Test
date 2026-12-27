@@ -271,6 +271,9 @@ export async function chatJson(model, system, user, timeoutMs = 120000) {
         ],
         stream: false,
         format: 'json',
+        // Keep the model resident across sequential eval entries — a mid-run
+        // unload would add the full 40-70 s cold load to the NEXT entry.
+        keep_alive: '30m',
         options: { temperature: TEMPERATURE, num_ctx: NUM_CTX, num_predict: NUM_PREDICT }
       }),
       signal: AbortSignal.timeout(timeoutMs)
