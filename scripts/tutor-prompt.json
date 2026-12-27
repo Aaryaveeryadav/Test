@@ -1,5 +1,5 @@
 {
-  "version": "four-approaches-v4",
+  "version": "four-approaches-v5",
   "description": "Shared tutor prompt + generation settings. SINGLE SOURCE OF TRUTH: src/lib/ai/tutor.ts (app) and scripts/eval/lib.mjs (evaluation) both render their system prompt from this file so evaluation always measures exactly what ships. Change prompts HERE, never in a copy. Generation settings mirror src/lib/ai/ollama.ts options.",
   "generation": {
     "temperature": 0.2,
@@ -102,6 +102,13 @@
       "- Proofs: complete logical steps. Numericals: exactly the working needed to follow the calculation.",
       "- If the student asks for a short answer, be concise; if they ask for detail, expand. If marks are stated in the question, honour that level.",
       "- NEVER repeat the same information in different words to increase length."
+    ],
+    "single_approach_contract": [
+      "SINGLE-APPROACH FIRST PASS (fast mode — the rest of the approaches are requested separately):",
+      "- \"approaches\" is an array with EXACTLY ONE element: your single BEST approach, complete and self-contained.",
+      "- Apply every quality rule of the four-approach contract to it: correct kind label, 2-4+ substantive steps, Unicode maths, valid [S#] citations, exact verification of any claimed value.",
+      "- Still return summary, citations, concept, diagram and needs_followup exactly as the output schema requires.",
+      "- Do NOT outline, mention or preview the other approaches — they are generated in a separate step."
     ]
   },
   "eval": {

@@ -9,13 +9,31 @@ that could is marked **[manual]**.
 
 ## 1. Shared prompt and generation settings (single source of truth)
 
-`scripts/tutor-prompt.json` — version `four-approaches-v4` — holds:
+`scripts/tutor-prompt.json` — version `four-approaches-v5` — holds:
+`four-approaches-v5` adds `single_approach_contract` (deliberately NOT in the
+default `_render_order`: the app swaps it in for the fast first pass, while the
+eval harness always renders the full four-approach contract). The full table:
 
 | Block | Contents |
 |---|---|
 | `generation` | **temperature 0.2**, `num_ctx` 8192, `num_predict` 2300 ceiling (narrowed per detail tier), `keep_alive` 30m, JSON mode |
 | `retrieval` | `match_count` 6 (k), `rrf_k` 60, passage cap 900 chars, history cap 400 chars |
 | `prompt.*` | identity template, four `answer_case` rules, UNDERSTAND-FIRST contract (classify → format), FOUR-APPROACH contract, ANSWER-FIRST style, THEORY contract (definition/why/how/comparison tables/proofs), NUMERICAL contract (GIVEN/UNKNOWN identified; **never invent missing values**; formula → substitution with units → arithmetic → final unit; arithmetic re-checked), CLASS 10 SCIENCE FORMULAS (Ohm, power, Joule heating, series/parallel, mirror/lens, balancing), ANSWER LENGTH ladder (1/2/3/4+ marks, short/detailed requests, no padding), COMPETITIVE labelling, DIAGRAM contract, honesty rules, output schema |
+
+**Progressive delivery + concurrent dedup**: the four approaches are no longer
+one long blocking generation. `answerQuestion(..., { progressive: true })`
+generates the single BEST approach first (cap 1200 tokens, prompt renders
+`single_approach_contract` instead of the four-approach block); the chat shows
+it immediately and the client calls `POST /api/tutor/more-approaches`, which
+generates approaches 2-4 while the student reads, merges them into the stored
+message, and upgrades the answer-store entry so the NEXT student gets the
+complete multi-approach answer instantly. Brief (1-mark) answers and the
+deterministic maths solver stay single-call. Concurrent identical questions
+(two students, double-tap) share ONE generation via `src/lib/single-flight.ts`
+— the answer store only dedupes SEQUENTIAL asks because it is written after
+generation completes. Cost guards on the continuation endpoint: chat
+ownership, a light hourly limiter, and the store acting as the
+once-per-question gate. Tests: `scripts/eval/validate-progressive-answer.ts`.
 
 **Deterministic maths solver** (`src/lib/math-solver.ts`): for Mathematics
 subjects, supported questions are solved EXACTLY before the model is ever

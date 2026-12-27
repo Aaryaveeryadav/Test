@@ -1,6 +1,9 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { renderApproachesMarkdown, type StoredApproach } from '@/lib/answer-format'
+
+export type { StoredApproach } from '@/lib/answer-format'
 
 /**
  * The answer store (Upay-style): one reusable, citation-checked answer per
@@ -8,13 +11,6 @@ import { createAdminClient } from '@/lib/supabase/admin'
  * model is only called when a question is not in it. A question whose answer
  * is already recorded must never fail just because the GPU is busy or asleep.
  */
-
-export interface StoredApproach {
-  label: string
-  kind: 'derivation' | 'explanation' | 'verification' | 'analogy'
-  steps: string[]
-  answer: string
-}
 
 export interface StoredCitation {
   label: string
@@ -102,31 +98,10 @@ export async function saveStoredAnswer(
   )
 }
 
-const KIND_TITLE: Record<StoredApproach['kind'], string> = {
-  derivation: 'Method',
-  explanation: 'Explanation',
-  verification: 'Verification',
-  analogy: 'Analogy'
-}
-
 /** Renders a stored answer as tutor-style markdown with numbered approaches. */
 export function renderStoredAnswer(stored: StoredAnswer): string {
-  const parts: string[] = []
-  parts.push(`**${stored.summary}**`)
-  stored.approaches.forEach((a, i) => {
-    parts.push(`\n**Approach ${i + 1} — ${a.label}** *(${KIND_TITLE[a.kind] ?? 'Method'})*\n`)
-    a.steps.forEach((s, j) => parts.push(`${j + 1}. ${s}`))
-    if (a.answer && a.answer !== stored.summary) parts.push(`\n**Answer:** ${a.answer}`)
-  })
-  if (stored.citations.length > 0) {
-    parts.push('\n---')
-    parts.push(
-      stored.citations
-        .map((c, i) => `[${i + 1}] ${c.label}`)
-        .join(' · ')
-    )
-  }
-  return parts.join('\n')
+  const citationLabels = stored.citations.map((c) => c.label)
+  return renderApproachesMarkdown(stored.summary, stored.approaches, citationLabels)
 }
 
 export function storedCitationsForDb(stored: StoredAnswer): { id: string; label: string }[] {

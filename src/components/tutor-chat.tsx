@@ -45,6 +45,8 @@ export function TutorChat({
   const [chapterId, setChapterId] = useState<string | null>(initialChapterId)
   const [chatId, setChatId] = useState<string | null>(initialChatId)
   const [messages, setMessages] = useState<ChatMessageRow[]>(initialMessages)
+  // Per-message background state for progressive delivery (approaches 2..4).
+  const [moreState, setMoreState] = useState<Record<string, 'loading' | 'done' | 'failed'>>({})
   const [input, setInput] = useState(initialText)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -101,6 +103,28 @@ export function TutorChat({
     setError(null)
   }
 
+  async function fetchMoreApproaches(messageId: string) {
+    if (!chatId) return
+    setMoreState((s) => ({ ...s, [messageId]: 'loading' }))
+    try {
+      const res = await fetch('/api/tutor/more-approaches', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ chat_id: chatId, message_id: messageId })
+      })
+      const json = await res.json()
+      if (!res.ok || typeof json?.content !== 'string') throw new Error(String(json?.error ?? 'failed'))
+      const content = String(json.content)
+      setMoreState((s) => ({ ...s, [messageId]: 'done' }))
+      setMessages((m) =>
+        m.map((x) => (x.id === messageId ? { ...x, content, more_pending: false } : x))
+      )
+    } catch {
+      setMoreState((s) => ({ ...s, [messageId]: 'failed' }))
+      setMessages((m) => m.map((x) => (x.id === messageId ? { ...x, more_pending: false } : x)))
+    }
+  }
+
   async function send() {
     const question = input.trim()
     if (!question || sending) return
@@ -136,7 +160,16 @@ export function TutorChat({
         return
       }
       setChatId(json.chat_id)
-      setMessages((m) => [...m, { ...(json.assistant as ChatMessageRow), from_store: Boolean(json.from_store) }])
+      const assistantRow: ChatMessageRow = {
+        ...(json.assistant as ChatMessageRow),
+        from_store: Boolean(json.from_store),
+        more_pending: Boolean(json.more_pending)
+      }
+      setMessages((m) => [...m, assistantRow])
+      // Progressive delivery: approach 1 is on screen — fetch approaches 2..4
+      // in the background WHILE the student reads. Failures are silent; the
+      // student simply keeps the first approach.
+      if (assistantRow.more_pending && assistantRow.id) void fetchMoreApproaches(assistantRow.id)
     } catch (e) {
       setMessages((m) => m.filter((x) => x.id !== tempId))
       setInput(question)
@@ -292,14 +325,14 @@ export function TutorChat({
                 {m.content}
               </div>
             ) : (
-              <AssistantMessage key={m.id} message={m} />
+              <AssistantMessage key={m.id} message={m} moreState={moreState[m.id]} />
             )
           )}
           {sending ? (
             <div className="flex items-center gap-2 text-sm text-slate-500">
               <Loader2 className="h-4 w-4 animate-spin" />
-              Working out four approaches and a figure with the local model — the first answer after a break can take a
-              minute or two while the model loads; later answers are faster.
+              Working out the first approach with the local model — the rest follow in the background while you read.
+              The first answer after a break can take a minute or two while the model loads; later answers are faster.
             </div>
           ) : null}
           {error ? (
@@ -440,12 +473,14 @@ function ApproachFlow({
   content,
   chatId,
   review,
-  structuredCitations
+  structuredCitations,
+  moreState
 }: {
   content: string
   chatId: string
   review: { verdict: string; label: string | null; correction?: string | null } | null
   structuredCitations: number
+  moreState?: 'loading' | 'done' | 'failed'
 }) {
   const parsed = parseApproachSections(content)
   const [idx, setIdx] = useState(0)
@@ -569,6 +604,10 @@ function ApproachFlow({
             <button type="button" onClick={() => setIdx((i) => i + 1)} className="btn-secondary px-3 py-1.5 text-xs">
               Not yet — show another approach
             </button>
+          ) : moreState === 'loading' ? (
+            <span className="flex items-center gap-2 text-xs text-slate-500">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Preparing more approaches in the background…
+            </span>
           ) : (
             <span className="text-xs text-slate-400">Ask a follow-up below, or rephrase the question.</span>
           )}
@@ -647,7 +686,7 @@ function ApproachFlow({
   )
 }
 
-function AssistantMessage({ message }: { message: ChatMessageRow }) {
+function AssistantMessage({ message, moreState }: { message: ChatMessageRow; moreState?: 'loading' | 'done' | 'failed' }) {
   const diagram = message.diagram ? parseDiagram(message.diagram) : null
   const badge = CASE_BADGE[message.answer_case ?? ''] ?? null
   return (
@@ -666,6 +705,7 @@ function AssistantMessage({ message }: { message: ChatMessageRow }) {
         chatId={message.chat_id}
         review={message.review ?? null}
         structuredCitations={message.citations?.length ?? 0}
+        moreState={moreState}
       />
       {message.concept ? (
         <p className="mt-2 text-xs text-rose-700">
