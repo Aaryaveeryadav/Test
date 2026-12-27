@@ -154,11 +154,15 @@ function extractJsonObject(text: string): Record<string, unknown> {
 export async function chatJson(
   system: string,
   user: string,
-  opts?: { temperature?: number; timeoutMs?: number }
+  opts?: { temperature?: number; timeoutMs?: number; numPredict?: number }
 ): Promise<Record<string, unknown>> {
   if (!(await acquireSlot())) {
     throw new OllamaError('The tutor is busy right now — please try again in a few seconds.', 'overloaded')
   }
+  // Output-token ceiling: bounds a runaway structured answer (four approaches +
+  // diagram JSON) instead of letting it stream until the serverless deadline.
+  // Override with AI_NUM_PREDICT; tuned alongside scripts/tutor-prompt.json.
+  const numPredict = opts?.numPredict ?? Number(process.env.AI_NUM_PREDICT || 1536)
   try {
     const res = await fetch(`${BASE_URL}/api/chat`, {
       method: 'POST',
@@ -172,7 +176,11 @@ export async function chatJson(
         stream: false,
         format: 'json',
         keep_alive: '30m',
-        options: { temperature: opts?.temperature ?? 0.4, num_ctx: 8192 }
+        options: {
+          temperature: opts?.temperature ?? 0.2,
+          num_ctx: 8192,
+          num_predict: numPredict
+        }
       }),
       signal: AbortSignal.timeout(opts?.timeoutMs ?? 120_000)
     })
