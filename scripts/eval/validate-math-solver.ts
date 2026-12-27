@@ -107,4 +107,5 @@ for (const bad of ['Solve ???', '', 'x = ', '2x + = 5', 'sin(x) = 0.5', 'x^2 + y
 }
 
 console.log(`\n=== Result: ${pass} passed, ${fail} failed ===`)
-if (fail > 0) process.exit(1)
+if (fail > 0) process.exit(1)await t('single linear (minus form, the Science-chat screenshot case)', { expr: 'Solve 2x - 3 = 11.', answer: 'x = 7' })
+
