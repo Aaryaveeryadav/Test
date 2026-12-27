@@ -159,7 +159,7 @@ for (const entry of entries) {
 
     results.push(row)
     const cov = row.coverage ? `${Math.round(row.coverage.score * 100)}%` : 'n/a'
-    console.log(`- ${entry.id}: case=${row.answer_case} cov=${cov} cites ${row.citations.valid}/${row.citations.cites} fmt=${row.format.ok ? 'ok' : row.format.problems.length + ' problems'} ${row.retrieval.hit ? `hit@${row.retrieval.first_hit_rank}` : 'MISS'} ${row.latency_ms}ms`)
+    console.log(`- ${entry.id}: case=${row.answer_case} cov=${cov} cites ${row.citations.valid}/${row.citations.cites} fmt=${row.format.ok ? 'ok' : row.format.problems.length + ' problems (' + row.format.problems[0] + ')'} ${row.retrieval.hit ? `hit@${row.retrieval.first_hit_rank}` : 'MISS'} ${row.latency_ms}ms`)
   } catch (err) {
     row.error = err?.message ?? String(err)
     results.push(row)
