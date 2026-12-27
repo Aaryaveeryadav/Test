@@ -141,11 +141,31 @@ export function loadGoldenSet(path) {
 
 /** Resolve board+class+subject (+ optional chapter title) to IDs from the DB. */
 export async function resolveScope(admin, entry) {
-  let q = admin.from('subjects').select('id, name, code, classes!inner(id, grade, boards!inner(id, name, code))').eq('status', 'active')
+  // NOTE: the boards table has NO `code` column (id, name, status only) — the
+  // earlier `boards!inner(id, name, code)` here made EVERY scope lookup fail
+  // with "column boards_2.code does not exist".
+  const base = admin
+    .from('subjects')
+    .select('id, name, code, classes!inner(id, grade, boards!inner(id, name))')
+    .eq('status', 'active')
+  let q = base
   if (entry.board) q = q.eq('classes.boards.name', entry.board)
   if (entry.class_grade) q = q.eq('classes.grade', entry.class_grade)
   if (entry.subject) q = q.ilike('name', entry.subject)
-  const { data, error } = await q.limit(1)
+  let { data, error } = await q.limit(1)
+  let boardMatched = Boolean(entry.board)
+  // Board-name fallback: golden entries may name a board the DB seeds under a
+  // different label. Subject + grade is what retrieval actually needs; report
+  // the mismatch instead of failing the whole entry.
+  if (!error && !data?.[0] && entry.board) {
+    let q2 = base
+    if (entry.class_grade) q2 = q2.eq('classes.grade', entry.class_grade)
+    if (entry.subject) q2 = q2.ilike('name', entry.subject)
+    const res2 = await q2.limit(1)
+    data = res2.data
+    error = res2.error
+    boardMatched = false
+  }
   if (error) throw new Error(`Scope lookup failed for ${entry.id}: ${error.message}`)
   const subject = data?.[0]
   if (!subject) return null
@@ -160,12 +180,22 @@ export async function resolveScope(admin, entry) {
       .limit(1)
     chapterId = chapters?.[0]?.id ?? null
   }
+  // Does this subject have ANY active chapters? Subjects without chapters
+  // (e.g. Mathematics before its textbook is ingested) cannot run retrieval
+  // — the caller skips them honestly instead of burning model time.
+  const { count: chapterCount } = await admin
+    .from('chapters')
+    .select('id', { count: 'exact', head: true })
+    .eq('subject_id', subject.id)
+    .eq('status', 'active')
   return {
     subjectId: subject.id,
     subjectName: subject.name,
     boardName: subject.classes?.boards?.name ?? entry.board ?? '',
     grade: subject.classes?.grade ?? entry.class_grade ?? null,
-    chapterId
+    chapterId,
+    hasChapters: (chapterCount ?? 0) > 0,
+    boardMatched
   }
 }
 

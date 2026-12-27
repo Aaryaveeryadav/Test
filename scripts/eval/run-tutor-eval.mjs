@@ -72,7 +72,13 @@ for (const entry of entries) {
       console.log(`- ${entry.id}: SKIP (board/class/subject not found in DB — seed the curriculum first)`)
       continue
     }
-    row.resolved = { subject_id: scope.subjectId, chapter_id: scope.chapterId }
+    row.resolved = { subject_id: scope.subjectId, chapter_id: scope.chapterId, board: scope.boardName, board_matched: scope.boardMatched }
+    if (scope.hasChapters === false) {
+      row.skipped = 'subject_has_no_chapters_in_db'
+      results.push(row)
+      console.log(`- ${entry.id}: SKIP (${scope.subjectName} has no ingested chapters yet — ingest the textbook first)`)
+      continue
+    }
 
     // --- retrieval ---
     const { passages, semantic } = await retrieve(admin, {
@@ -153,6 +159,7 @@ const summary = {
   golden_file: goldenPath,
   entries: results.length,
   scope_not_in_db: results.filter((r) => r.skipped === 'scope_not_in_db').length,
+  skipped_no_chapters: results.filter((r) => r.skipped === 'subject_has_no_chapters_in_db').length,
   needs_teacher: results.filter((r) => r.status === 'draft_needs_teacher').length,
   errors: results.filter((r) => r.error).length,
   parse_failures: results.filter((r) => r.parse_ok === false).length,
@@ -179,6 +186,7 @@ const summary = {
 
 function pct(a, b) { return b > 0 ? a / b : null }
 function mean(arr) { return arr.length ? arr.reduce((x, y) => x + y, 0) / arr.length : null }
+function fmtP(v) { return v == null ? '—' : `${Math.round(v * 100)}%` }
 
 // --- report --------------------------------------------------------------------
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19) + (tag ? `-${tag}` : '')
