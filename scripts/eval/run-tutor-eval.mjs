@@ -26,6 +26,9 @@
  *   node --env-file=.env.local scripts/eval/run-tutor-eval.mjs \
  *        [--golden eval/golden-set.jsonl] [--model <name>] [--limit N]
  *        [--judge <model>] [--only approved|all] [--tag <label>]
+ *        [--timeout <ms>]  (default 285000 — cold 8B load + full generation
+ *        on an RTX 3050 needs far more than the old 120 s; warm the model
+ *        first with: ollama run llama3.1:8b "hi")
  *
  * Results: eval/results/tutor-eval-<timestamp>[-<tag>].{json,md}
  * The production model is NOT changed by this script (read-only evaluation).
@@ -40,13 +43,19 @@ import {
 
 const goldenPath = flag('golden', 'eval/golden-set.jsonl')
 const model = flag('model', DEFAULT_CHAT_MODEL)
+// Cold RTX 3050 reality: llama3.1:8b needs 40-70 s just to LOAD before the
+// first token, and a full four-approach JSON answer (num_predict 2300) can
+// take 60-120 s more. The app route already raised ITS budget to 285 s for
+// exactly this reason; the eval must not keep a 120 s default or every entry
+// after an idle period dies with "aborted due to timeout".
+const timeoutMs = Number(flag('timeout', 285000))
 const judgeModel = flag('judge', null)
 const limit = Number(flag('limit', Infinity))
 const tag = flag('tag', null)
 const only = flag('only', 'all') // 'approved' = score only entries with expected points
 
 const entries = loadGoldenSet(goldenPath).slice(0, Number.isFinite(limit) ? limit : undefined)
-console.log(`Golden entries: ${entries.length} · model: ${model}${judgeModel ? ` · judge: ${judgeModel}` : ''}`)
+console.log(`Golden entries: ${entries.length} · model: ${model}${judgeModel ? ` · judge: ${judgeModel}` : ''} · per-call timeout: ${Math.round(timeoutMs / 1000)}s`)
 
 const admin = requireEnv()
 const results = []
@@ -98,12 +107,17 @@ for (const entry of entries) {
       subjectName: scope.subjectName,
       chapterTitle: entry.chapter_title ?? null
     })
-    const res = await chatJson(model, system, buildEvalUserPrompt(passages, entry.question))
+    const res = await chatJson(model, system, buildEvalUserPrompt(passages, entry.question), timeoutMs)
     row.latency_ms = res.latencyMs
     if (!res.ok) {
       row.error = res.error
       results.push(row)
-      console.log(`- ${entry.id}: ERROR ${res.error}`)
+      console.log(
+        `- ${entry.id}: ERROR ${res.error}` +
+          (res.error?.includes('timeout')
+            ? ' — cold model? Warm it once with: ollama run llama3.1:8b "hi" (then exit), or raise --timeout'
+            : '')
+      )
       continue
     }
     row.parse_ok = res.parsed != null
@@ -134,7 +148,8 @@ for (const entry of entries) {
       const judge = await chatJson(
         judgeModel,
         'You are a strict exam-marking rubric rater. Output ONLY JSON: {"points":[{"index":0,"covered":true,"evidence":"quote from the answer"}],"notes":"..."}. A point is covered only if the answer states its substance, not merely related words.',
-        `EXPECTED POINTS:\n${entry.expected_points.map((v, i) => `${i}. ${(v ?? []).join(' OR ')}`).join('\n')}\n\nANSWER:\n${answerText.slice(0, 6000)}`
+        `EXPECTED POINTS:\n${entry.expected_points.map((v, i) => `${i}. ${(v ?? []).join(' OR ')}`).join('\n')}\n\nANSWER:\n${answerText.slice(0, 6000)}`,
+        timeoutMs
       )
       row.judge = judge.parsed ? { points: judge.parsed.points, notes: judge.parsed.notes } : { error: judge.error ?? judge.parseError }
     }
