@@ -6,8 +6,10 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { SOLVE_INSTRUCTIONS } from '@/lib/ai/solve-policy'
 import { trySolveMath, fStr, type Solved } from '@/lib/math-solver'
 import tutorPromptJson from '../../../scripts/tutor-prompt.json'
-import type { StoredApproach } from '@/lib/answer-store'
+import { renderApproachesMarkdown, type StoredApproach } from '@/lib/answer-format'
+import { questionKey } from '@/lib/answer-store'
 import type { AnswerCase, Citation } from '@/lib/types'
+import { createFlightMap, singleFlight } from '@/lib/single-flight'
 
 /**
  * Shared prompt + generation settings live in scripts/tutor-prompt.json (the
@@ -59,11 +61,13 @@ export interface TutorResult {
   needs_followup: string | null
   retrieval_used: boolean
   semantic_used: boolean
+  /** true when approaches 2..4 are generated separately in the background */
+  more_pending?: boolean
 }
 
 const KINDS = ['derivation', 'explanation', 'verification', 'analogy'] as const
 
-function buildSystemPrompt(scope: TutorScope): string {
+function buildSystemPrompt(scope: TutorScope, opts?: { singleApproach?: boolean }): string {
   const topics = scope.allowedTopics.length
     ? scope.allowedTopics.map((t) => (t.emphasized ? `${t.title} (emphasized by teacher)` : t.title)).join('; ')
     : 'NONE ENABLED FOR THIS SCOPE'
@@ -83,7 +87,14 @@ function buildSystemPrompt(scope: TutorScope): string {
     'diagram_contract',
     'honesty_rules'
   ]
-  const blocks = sections
+  // Fast path: when the client will fetch approaches 2..4 in the background,
+  // the FIRST call only generates the best single approach (a quarter of the
+  // output tokens → the student sees a complete answer far sooner). The eval
+  // harness (scripts/eval/lib.mjs) always renders the full contract.
+  const renderSections = opts?.singleApproach
+    ? sections.map((k) => (k === 'four_approach_contract' ? 'single_approach_contract' : k))
+    : sections
+  const blocks = renderSections
     .map((key) => (p as unknown as Record<string, string[]>)[key]?.join('\n'))
     .filter((b): b is string => Boolean(b))
   return [
@@ -104,7 +115,8 @@ function buildUserPrompt(
   req: TutorRequest,
   passages: RetrievedPassage[],
   scope: TutorScope,
-  chapterTitles: Map<string, string>
+  chapterTitles: Map<string, string>,
+  extra?: string
 ): string {
   const history = req.history.length
     ? `CONVERSATION SO FAR:\n${req.history
@@ -129,7 +141,7 @@ function buildUserPrompt(
       `\n\n`
     : `RETRIEVED PASSAGES: none. Do NOT cite anything and do NOT claim any book or paper covers this.\n\n`
 
-  return `${history}${passageBlock}STUDENT QUESTION: ${req.question}`
+  return `${history}${passageBlock}${extra ? extra + '\n\n' : ''}STUDENT QUESTION: ${req.question}`
 }
 
 async function loadCitationContext(scope: TutorScope): Promise<{ chapterTitles: Map<string, string> }> {
@@ -139,13 +151,6 @@ async function loadCitationContext(scope: TutorScope): Promise<{ chapterTitles: 
     .select('id, title, number')
     .eq('subject_id', scope.subjectId)
   return { chapterTitles: new Map((chapters ?? []).map((c) => [c.id, `${c.number}. ${c.title}`])) }
-}
-
-const KIND_TITLE: Record<StoredApproach['kind'], string> = {
-  derivation: 'Method',
-  explanation: 'Explanation',
-  verification: 'Verification',
-  analogy: 'Analogy'
 }
 
 // ---------------------------------------------------------------------------
@@ -248,21 +253,7 @@ function coerceApproaches(raw: unknown): StoredApproach[] {
   return out
 }
 
-/** Renders approaches as tutor-style markdown: Approach 1..4 with numbered steps. */
-export function renderApproachesMarkdown(summary: string, approaches: StoredApproach[], citationLabels: string[]): string {
-  const parts: string[] = []
-  if (summary) parts.push(`**${summary}**`)
-  approaches.forEach((a, i) => {
-    parts.push(`\n**Approach ${i + 1} — ${a.label}** *(${KIND_TITLE[a.kind] ?? 'Method'})*\n`)
-    a.steps.forEach((s, j) => parts.push(`${j + 1}. ${s}`))
-    if (a.answer && a.answer !== summary) parts.push(`\n**Answer:** ${a.answer}`)
-  })
-  if (citationLabels.length > 0) {
-    parts.push('\n---')
-    parts.push(citationLabels.map((label, i) => `[${i + 1}] ${label}`).join(' · '))
-  }
-  return parts.join('\n')
-}
+export { renderApproachesMarkdown } from '@/lib/answer-format'
 
 function citationLabel(c: Citation): string {
   return [c.source_title, c.chapter ?? '', c.page_number ? `p.${c.page_number}` : '', c.exam_year ? String(c.exam_year) : '']
@@ -320,7 +311,26 @@ export function questionTouchesCurriculum(question: string, scope: TutorScope): 
   return false
 }
 
-export async function answerQuestion(req: TutorRequest, opts?: { deadlineAt?: number }): Promise<TutorResult> {
+/** In-flight generations for the CURRENT server instance (concurrent identical asks). */
+const answerFlights = createFlightMap<string, TutorResult>()
+const moreFlights = createFlightMap<string, { approaches: StoredApproach[]; retrieval_used: boolean; semantic_used: boolean }>()
+
+/**
+ * Public entry. Sequential repeats are served by the DB answer store; this
+ * layer dedupes CONCURRENT identical asks (two students in the same class, or
+ * one student double-tapping) so ONE model generation serves all of them.
+ * Follow-up questions (with history) are never deduped — context differs.
+ */
+export async function answerQuestion(req: TutorRequest, opts?: { deadlineAt?: number; progressive?: boolean }): Promise<TutorResult> {
+  if (req.history.length > 0) return answerQuestionDirect(req, opts)
+  const key = `${req.scope.subjectId}::${questionKey(req.scope.subjectId, req.question)}::${estimateDetailTier(req.question).tier}`
+  return singleFlight(answerFlights, key, () => answerQuestionDirect(req, opts))
+}
+
+async function answerQuestionDirect(
+  req: TutorRequest,
+  opts?: { deadlineAt?: number; progressive?: boolean }
+): Promise<TutorResult> {
   const scope = req.scope
 
   // Deterministic scope guard: nothing enabled and no chapter → refuse without
@@ -411,8 +421,14 @@ export async function answerQuestion(req: TutorRequest, opts?: { deadlineAt?: nu
     }
   }
 
+  // Progressive delivery: tier decides whether approach 1 is generated alone
+  // (client fetches approaches 2..4 in the background) or all four at once.
+  // Brief (1-mark) answers stay single-call — they are short anyway and the
+  // length contract does not want four approaches for them.
+  const detail = estimateDetailTier(req.question)
+  const singleApproach = opts?.progressive === true && detail.tier !== 'brief'
   const { chapterTitles } = await loadCitationContext(scope)
-  const system = buildSystemPrompt(scope)
+  const system = buildSystemPrompt(scope, { singleApproach })
   const user = buildUserPrompt(req, passages, scope, chapterTitles)
   // Serverless deadline: the platform (Vercel) hard-kills this function at its
   // maxDuration, and a killed function returns a non-JSON error page which the
@@ -432,12 +448,12 @@ export async function answerQuestion(req: TutorRequest, opts?: { deadlineAt?: nu
     // Temperature 0.2 (shared setting in scripts/tutor-prompt.json): factual,
     // board-level answers with a strict JSON contract reward low temperature;
     // diversity across the four approaches comes from the contract, not heat.
-    // Output length follows the student's wording/marks cue (detail tier).
-    const detail = estimateDetailTier(req.question)
+    // Output length follows the student's wording/marks cue (detail tier);
+    // single-approach first pass caps lower — one complete approach, not four.
     parsed = await chatJson(system, user, {
       temperature: TUTOR_GENERATION.temperature,
       timeoutMs,
-      numPredict: Math.min(TUTOR_GENERATION.num_predict, TIER_NUM_PREDICT[detail.tier])
+      numPredict: Math.min(TUTOR_GENERATION.num_predict, singleApproach ? 1200 : TIER_NUM_PREDICT[detail.tier])
     })
   } catch (err) {
     if (err instanceof OllamaError) throw err
@@ -447,7 +463,7 @@ export async function answerQuestion(req: TutorRequest, opts?: { deadlineAt?: nu
   let answerCase = String(parsed.answer_case ?? 'out_of_scope') as AnswerCase
   if (!['covered', 'application', 'out_of_scope', 'unclear'].includes(answerCase)) answerCase = 'out_of_scope'
   const summary = String(parsed.summary ?? '').trim().slice(0, 300)
-  const approaches = coerceApproaches(parsed.approaches)
+  const approaches = coerceApproaches(parsed.approaches).slice(0, singleApproach ? 1 : 6)
   let concept = parsed.concept ? String(parsed.concept).slice(0, 200) : null
   let needsFollowup = parsed.needs_followup ? String(parsed.needs_followup).slice(0, 300) : null
   const rawCitations = Array.isArray(parsed.citations) ? parsed.citations.map(String) : []
@@ -500,7 +516,8 @@ export async function answerQuestion(req: TutorRequest, opts?: { deadlineAt?: nu
       diagram,
       needs_followup: needsFollowup,
       retrieval_used: passages.length > 0,
-      semantic_used: semantic
+      semantic_used: semantic,
+      more_pending: singleApproach && finalApproaches.length > 0
     }
   }
 
@@ -518,7 +535,8 @@ export async function answerQuestion(req: TutorRequest, opts?: { deadlineAt?: nu
       diagram,
       needs_followup: needsFollowup,
       retrieval_used: passages.length > 0,
-      semantic_used: semantic
+      semantic_used: semantic,
+      more_pending: singleApproach && finalApproaches.length > 0
     }
   }
 
@@ -597,4 +615,80 @@ function buildCitations(
     })
   }
   return out
+}
+
+// ---------------------------------------------------------------------------
+// Progressive delivery — approaches 2..4 generated in the background
+//
+// Phase 1 (answerQuestion with progressive: true) returns the single best
+// approach fast; the client renders it immediately and then calls
+// POST /api/tutor/more-approaches, which runs THIS function while the student
+// reads. The merged answer is written back to the chat message AND to the
+// answer store, so the next student asking the same question gets the complete
+// multi-approach answer from the store instantly.
+// ---------------------------------------------------------------------------
+
+const MORE_APPROACH_BUDGET = 1900
+
+function buildMoreApproachesPrompt(first: StoredApproach): string {
+  return [
+    'CONTINUATION TASK — PROVIDE THREE MORE APPROACHES:',
+    'You already gave this ONE approach to the student (do NOT repeat or reword it):',
+    `  label: ${first.label}`,
+    `  kind: ${first.kind}`,
+    `  steps: ${JSON.stringify(first.steps)}`,
+    `  answer: ${first.answer}`,
+    'Now return the SAME JSON object shape with "approaches" holding EXACTLY THREE MORE genuinely distinct, COMPLETE approaches to the SAME question.',
+    'They must end with the same final result as the approach above, cite only the passages provided ([S#]), use readable Unicode maths, and add genuinely new routes (independent derivation, alternative explanation, exact verification, honest analogy) — never the same explanation reworded.'
+  ].join('\n')
+}
+
+export async function answerMoreApproaches(
+  req: TutorRequest,
+  first: StoredApproach,
+  opts?: { deadlineAt?: number }
+): Promise<{ approaches: StoredApproach[]; retrieval_used: boolean; semantic_used: boolean }> {
+  const scope = req.scope
+  const key = `${scope.subjectId}::${questionKey(scope.subjectId, req.question)}`
+  return singleFlight(moreFlights, key, async () => {
+    const { passages, semantic } = await retrievePassages({
+      query: req.question,
+      subjectId: scope.subjectId,
+      schoolId: scope.schoolId,
+      chapterId: scope.chapterId,
+      excludeTopicIds: scope.excludedTopicIds,
+      matchCount: 6
+    })
+    if (passages.length === 0) return { approaches: [], retrieval_used: false, semantic_used: semantic }
+
+    const { chapterTitles } = await loadCitationContext(scope)
+    // Full four-approach contract (quality rules) + the continuation task.
+    const system = buildSystemPrompt(scope)
+    const user = buildUserPrompt(req, passages, scope, chapterTitles, buildMoreApproachesPrompt(first))
+    const remainingMs = opts?.deadlineAt ? opts.deadlineAt - Date.now() : null
+    if (remainingMs !== null && remainingMs < 15_000) {
+      throw new OllamaError(
+        'The extra approaches ran out of time. Your first approach is already saved — press Send on any follow-up and the rest will catch up.',
+        'timeout'
+      )
+    }
+    const timeoutMs = remainingMs !== null ? Math.max(10_000, Math.min(remainingMs - 3_000, 285_000)) : undefined
+    const detail = estimateDetailTier(req.question)
+    const parsed = await chatJson(system, user, {
+      temperature: TUTOR_GENERATION.temperature,
+      timeoutMs,
+      numPredict: Math.min(TUTOR_GENERATION.num_predict, MORE_APPROACH_BUDGET, TIER_NUM_PREDICT[detail.tier])
+    })
+
+    const answerCase = String(parsed.answer_case ?? '')
+    if (!['covered', 'application'].includes(answerCase)) {
+      return { approaches: [], retrieval_used: passages.length > 0, semantic_used: semantic }
+    }
+    const more = coerceApproaches(parsed.approaches).slice(0, 3)
+    const passageIndex = new Map(passages.map((p, i) => [`S${i + 1}`, p]))
+    const cleaned = more
+      .filter((a) => a.label.toLowerCase().trim() !== first.label.toLowerCase().trim())
+      .map((a) => ({ ...a, steps: a.steps.map((st) => stripInvalidCitationMarkers(st, passageIndex)) }))
+    return { approaches: cleaned, retrieval_used: passages.length > 0, semantic_used: semantic }
+  })
 }

@@ -178,6 +178,10 @@ export async function POST(req: NextRequest) {
       chat_id: chatId,
       user_message_id: userMsg?.id,
       from_store: true,
+      // Partial store entries (written by the progressive first pass before the
+      // background approaches finished) have EXACTLY one approach; solver
+      // entries (2: solution + verification) and full entries are complete.
+      more_pending: stored.approaches.length === 1,
       stored_status: stored.status,
       assistant: {
         id: assistantMsg?.id,
@@ -288,6 +292,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       chat_id: chatId,
       user_message_id: userMsg?.id,
+      more_pending: result.more_pending === true,
       assistant: {
         id: assistantMsg?.id,
         chat_id: chatId,
