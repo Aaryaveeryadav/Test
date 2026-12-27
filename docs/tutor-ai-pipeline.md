@@ -139,7 +139,9 @@ Full guide: `scripts/finetune/README.md`. Short form:
   questions with teacher-authored expected points — and
   `eval/golden-math.jsonl` — 10 Mathematics/Science entries (the spec's four
   solver examples + AP term, probability, zeroes, ambiguous, out-of-scope,
-  parallel-resistance check).
+  parallel-resistance check). NOTE: the math entries' expected points are
+  authored drafts — a teacher should confirm them (they are NOT stamped
+  approved, and the runner reports them as awaiting review on purpose).
 - Held-out set: `eval/golden-holdout.jsonl` — 8 questions (incl. one
   ambiguous → `unclear` and one out-of-scope → refusal) used ONLY for the
   final base-vs-adapter comparison, never during tuning.
@@ -178,6 +180,18 @@ node --env-file=.env.local scripts/eval/compare-models.mjs --models "llama3.1:8b
 | Draft datasets (43 rows, 13 chapters, 4 qtypes) + validators | ✅ validators pass; **teacher review pending** |
 | QLoRA trainer/exporter syntax-checked | ✅ python AST; **training never run** (no GPU here) |
 | Model comparison run (base vs adapter) | ⏳ needs Ollama — run on the GPU PC |
+
+**Recorded baseline — llama3.1:8b on eval/golden-set.jsonl (2026-12-27, RTX 3050):**
+entries 10/10 completed · parse failures 0 · answer-case accuracy 100% ·
+mean expected-point coverage **55.3%** · citation validity 8/10 clean
+(2 answers cited passage IDs that were not provided — the app's guardrails
+strip those, the eval measures the raw model) · format compliance 80%
+(2 entries, 1 problem each) · retrieval hit 90% (mean first-hit rank 1.33;
+g08 parallel-resistance MISSed its chapter yet still scored 75% via other
+approved passages) · latency p50 131 s, p95 195 s (only 2.25 of 6.19 GB of
+the 8B model fits in 4 GB VRAM — the rest streams from RAM; keep_alive 30m
+held it resident across the run). ANY fine-tuned candidate must beat these
+numbers on golden AND holdout before production changes (see decision rule).
 | Solver tests (33), grading tests (29), formatting tests (12), dataset validation (218 rows) | ✅ all pass locally |
 | Live tutor at temperature 0.2 + detail tiers + maths solver on prod | ⏳ post-deploy checks |
 | Live tutor behaviour at temperature 0.2 (quality/latency) | ⏳ run after deploy: ask 2–3 questions, compare with previous answers |
