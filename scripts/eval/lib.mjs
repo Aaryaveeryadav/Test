@@ -331,11 +331,33 @@ function contentWords(s) {
   return norm(s).split(' ').filter((w) => w.length > 2 && !STOP.has(w))
 }
 
+/**
+ * Light word-form folding (plural / -ed / -ing) so the scorer tolerates
+ * "glows"/"glow", "scattered"/"scatter", "classes"/"class". Deliberately NOT
+ * a real stemmer — only safe, unambiguous suffixes, never prefixes.
+ */
+export function stemW(w) {
+  if (w.length <= 4) return w
+  if (w.endsWith('ies')) return w.slice(0, -3) + 'y'
+  if (w.endsWith('ied')) return w.slice(0, -3) + 'y'
+  if (/(?:s|x|z|ch|sh)es$/.test(w)) return w.slice(0, -2)
+  let r = w
+  for (const suf of ['ing', 'ed', 'es', 's']) {
+    if (r.endsWith(suf) && r.length - suf.length >= 3) {
+      r = r.slice(0, -suf.length)
+      if (/(.)\1$/.test(r) && !/[aeiou]$/.test(r)) r = r.slice(0, -1) // running → runn → run
+      break
+    }
+  }
+  return r
+}
+
 /** A point is covered when ANY of its alternative phrasings matches. */
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 export function pointCovered(variants, answerText) {
   const hay = norm(answerText)
   const hayWords = new Set(norm(answerText).split(' '))
+  const hayStems = new Set([...hayWords].map(stemW))
   for (const variant of variants ?? []) {
     const v = norm(variant)
     if (!v) continue
@@ -345,7 +367,11 @@ export function pointCovered(variants, answerText) {
     if (new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(v)}(?![\\p{L}\\p{N}])`, 'u').test(hay)) return true
     const words = contentWords(variant)
     if (words.length === 0) continue
-    const hit = words.filter((w) => hayWords.has(w)).length / words.length
+    let hit = words.filter((w) => hayWords.has(w)).length / words.length
+    if (hit < 0.8) {
+      // word-form tolerance: same comparison on stemmed forms ("scattered" ↔ "scatter")
+      hit = words.filter((w) => hayStems.has(stemW(w))).length / words.length
+    }
     if (hit >= 0.8) return true
   }
   return false
@@ -378,9 +404,59 @@ export function formatCheck(parsed) {
     if (!String(a.answer ?? '').trim()) problems.push(`approach "${a.label}" has no answer`)
     if (/\\frac|\\sqrt|\\times|\\\(|\\\)|\$\$|\$[^$]+\$/.test(JSON.stringify(a))) problems.push(`approach "${a.label}" contains LaTeX commands`)
   }
-  const answers = approaches.map((a) => norm(a?.answer)).filter(Boolean)
-  if (answers.length >= 2 && new Set(answers).size > 1) problems.push('approach answers disagree (consistency)')
+  const answersRaw = approaches.map((a) => String(a?.answer ?? '')).filter((s) => s.trim())
+  if (answersRaw.length >= 2 && answersRaw.slice(1).some((x) => !answersAgree(answersRaw[0], x))) {
+    problems.push('approach answers disagree (consistency)')
+  }
   return { ok: problems.length === 0, problems }
+}
+
+/**
+ * FINAL numeric value of an answer (fractions + decimals kept intact — norm()
+ * destroys them) plus the unit token right after it, if any.
+ */
+function numericProfile(s) {
+  const t = String(s ?? '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}./ ]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const ms = [...t.matchAll(/(\d+\/\d+|\d+(?:\.\d+)?)/g)]
+  if (ms.length === 0) return null
+  const last = ms[ms.length - 1]
+  const tok = last[1]
+  const value = tok.includes('/') ? Number(tok.split('/')[0]) / Number(tok.split('/')[1]) : Number(tok)
+  const after = t.slice(last.index + tok.length, last.index + tok.length + 6)
+  const u = /^ ([a-z]{1,4})(?: |$)/.exec(after)
+  return { value, unit: u ? u[1] : null }
+}
+
+/** "a" ≡ "amp" ≡ "ampere" (prefix); "a" vs "v" is a contradiction. */
+function unitsCompatible(x, y) {
+  if (!x || !y) return true
+  return x.startsWith(y) || y.startsWith(x)
+}
+
+/**
+ * Two approach final answers agree when they are phrasings of the SAME
+ * result: containment ("2 A" ⊂ "I = 2 A"), ≥80% stemmed word overlap, or
+ * numerically equal values with no unit contradiction ("3/4" ≡ "0.75").
+ * Exact-string equality was wrong: the contract demands the same RESULT,
+ * not byte-identical wording — that false positive flagged g01/g03.
+ */
+export function answersAgree(a, b) {
+  const x = norm(a)
+  const y = norm(b)
+  if (!x || !y) return false
+  if (x === y || x.includes(y) || y.includes(x)) return true
+  const wx = contentWords(a).map(stemW)
+  const wy = new Set(contentWords(b).map(stemW))
+  if (wx.length > 0 && wx.filter((w) => wy.has(w)).length / wx.length >= 0.8) return true
+  // numeric comparison on the RAW strings (norm destroys fractions/decimals)
+  const px = numericProfile(a)
+  const py = numericProfile(b)
+  if (px && py && Math.abs(px.value - py.value) <= 1e-9 && unitsCompatible(px.unit, py.unit)) return true
+  return false
 }
 
 /** Citation validity: cited ids must exist among provided passages. */
@@ -412,7 +488,7 @@ export function competitiveCheck(parsed, entry) {
 }
 
 /** Retrieval hit metrics against the golden entry's retrieval expectations. */
-export function retrievalHit(entry, passages) {
+export function retrievalHit(entry, passages, chapterTitles = null) {
   const exp = entry.retrieval ?? {}
   const checks = []
   let firstHitRank = null
@@ -420,7 +496,16 @@ export function retrievalHit(entry, passages) {
     const rank = i + 1
     let hit = false
     if (exp.expect_page?.length && p.page_number != null && exp.expect_page.includes(p.page_number)) hit = true
-    if (exp.expect_chapter_title && norm(exp.expect_chapter_title) && norm(p.source_title).includes(norm(exp.expect_chapter_title))) hit = true
+    if (exp.expect_chapter_title && norm(exp.expect_chapter_title)) {
+      const expT = norm(exp.expect_chapter_title)
+      // Match the passage's ACTUAL chapter (resolved from chapter_id) when we
+      // can — source_title is the DOCUMENT title and does not always carry the
+      // chapter name, which made identical specs hit or MISS by chunk luck
+      // (the g08 artifact). Fall back to source_title only when unknown.
+      const chapterTitle = p.chapter_id ? chapterTitles?.get(p.chapter_id) ?? null : null
+      if (chapterTitle && norm(chapterTitle).includes(expT)) hit = true
+      else if (!chapterTitle && norm(p.source_title).includes(expT)) hit = true
+    }
     if (exp.expect_source_title && norm(p.source_title).includes(norm(exp.expect_source_title))) hit = true
     if (exp.must_contain_any?.length) {
       const hay = norm(p.content)

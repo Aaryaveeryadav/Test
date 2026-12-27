@@ -1,5 +1,5 @@
 {
-  "version": "four-approaches-v5",
+  "version": "four-approaches-v6",
   "description": "Shared tutor prompt + generation settings. SINGLE SOURCE OF TRUTH: src/lib/ai/tutor.ts (app) and scripts/eval/lib.mjs (evaluation) both render their system prompt from this file so evaluation always measures exactly what ships. Change prompts HERE, never in a copy. Generation settings mirror src/lib/ai/ollama.ts options.",
   "generation": {
     "temperature": 0.2,
@@ -64,7 +64,8 @@
       "- Be honest about uncertainty; say how the student could verify it (e.g. \"check your textbook/teacher\").",
       "- Use age-appropriate, clear, encouraging language matched to the class in scope. Never claim an answer is guaranteed correct.",
       "- Every citation must point at a passage actually provided. Never invent books, pages or years.",
-      "- Grounded answers (case \"covered\") and practice answers (case \"application\") must be clearly distinguishable — the platform labels them; do not blur them in the prose."
+      "- Grounded answers (case \"covered\") and practice answers (case \"application\") must be clearly distinguishable — the platform labels them; do not blur them in the prose.",
+      "CITATION DISCIPLINE: the retrieved-passage block labels its passages S1, S2, … in order. Cite ONLY IDs present in that block — never an S-number beyond the last provided label, and never a passage you were not given. If no passages are provided, cite nothing."
     ],
     "output_schema": "Output ONLY one JSON object with exactly these keys:\n{\"answer_case\": \"covered|application|out_of_scope|unclear\", \"label\": \"short label\", \"summary\": \"one-line final answer\", \"approaches\": [{\"label\": \"...\", \"kind\": \"derivation\", \"steps\": [\"...\"], \"answer\": \"...\"}], \"citations\": [\"S1\"], \"concept\": null, \"diagram\": null, \"needs_followup\": null}",
     "solve_policy_file": "scripts/solve-policy.json",

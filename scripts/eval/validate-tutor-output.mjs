@@ -8,7 +8,7 @@
  * disagreeing approach answers, missing [Competitive] labels, invalid
  * citation ids, and count/empty-step failures.
  */
-import { formatCheck, citationCheck, competitiveCheck, coverage } from './lib.mjs'
+import { formatCheck, citationCheck, competitiveCheck, coverage, retrievalHit } from './lib.mjs'
 
 let pass = 0
 let fail = 0
@@ -98,6 +98,45 @@ expect('unlabelled competitive method fails competitiveCheck', comp.applicable &
 // unit-discipline fixture (MISSING_UNITS) — coverage proxy: golden point "2 A" absent
 const mu = coverage({ expected_points: [['2 A']] }, JSON.stringify(MISSING_UNITS.approaches))
 expect('bare numbers (no unit) score lower on unit-bearing point', (mu?.score ?? 1) < 1)
+
+// --- consistency: phrasings of the SAME result must NOT be flagged (the g01/g03 false positive)
+const SAME_RESULT = JSON.parse(JSON.stringify(GOOD_NUMERICAL))
+SAME_RESULT.approaches[0].answer = 'I = 2 A'
+SAME_RESULT.approaches[1].answer = '2 A'                      // containment
+SAME_RESULT.approaches[2].answer = 'The current is 2 amperes' // stemmed word overlap
+SAME_RESULT.approaches[3].answer = '2'                        // numerically equal, units absent vs present → containment? no — numeric equal + unit subset rule
+const sr = formatCheck(SAME_RESULT)
+expect('same-result phrasings agree (containment/overlap)', sr.ok, sr.problems?.join('; '))
+
+const FRACTION_DECIMAL = JSON.parse(JSON.stringify(GOOD_NUMERICAL))
+FRACTION_DECIMAL.approaches[0].answer = '3/4'
+FRACTION_DECIMAL.approaches[1].answer = '0.75'
+FRACTION_DECIMAL.approaches[2].answer = 'the result is 3 ÷ 4 = 0.75'
+FRACTION_DECIMAL.approaches[3].answer = '0.75'
+const fd = formatCheck(FRACTION_DECIMAL)
+expect('fraction ≡ decimal answers agree numerically', fd.ok, fd.problems?.join('; '))
+
+const UNIT_CONTRADICTION = JSON.parse(JSON.stringify(GOOD_NUMERICAL))
+UNIT_CONTRADICTION.approaches[1].answer = '2 V'
+expect('same value but wrong unit still flagged', formatCheck(UNIT_CONTRADICTION).ok === false)
+
+// --- coverage word-form tolerance (stemmer)
+const stemCov = coverage(
+  { expected_points: [['heat glows because the element is a high resistance alloy']] },
+  'the element glows red hot while the copper cord stays cold because the alloy has high resistance'
+)
+expect('stemmed word-forms count toward coverage (glows/glow, resistance)', (stemCov?.score ?? 0) === 1, `score=${stemCov?.score}`)
+
+// --- retrieval hit: chapter match via chapter_id, not doc-title luck
+const p1 = { source_title: 'NCERT Class 10 Science Textbook', chapter_id: 'chE', content: 'parallel combination 4 ohm 6 ohm equivalent resistance' }
+const p2 = { source_title: 'Electricity chapter notes', chapter_id: 'chL', content: 'life processes nutrition' }
+const titles = new Map([['chE', 'Electricity'], ['chL', 'Life Processes']])
+const hitCh = retrievalHit({ retrieval: { expect_chapter_title: 'Electricity' } }, [p1, p2], titles)
+expect('chapter hit via chapter_id → chapters.title', hitCh.hit === true && hitCh.first_hit_rank === 1, JSON.stringify(hitCh))
+const artifact = retrievalHit({ retrieval: { expect_chapter_title: 'Electricity' } }, [p2], titles)
+expect('doc-title luck no longer counts when real chapter differs (g08 artifact)', artifact.hit === false, JSON.stringify(artifact))
+const noMap = retrievalHit({ retrieval: { expect_chapter_title: 'Electricity' } }, [{ source_title: 'Electricity p12', content: 'x' }])
+expect('source_title fallback preserved when no chapter map', noMap.hit === true)
 
 console.log(`\n=== Result: ${pass} passed, ${fail} failed ===`)
 process.exit(fail === 0 ? 0 : 1)
