@@ -4,7 +4,7 @@ import { parseDiagram } from '@/lib/ai/diagram-schema'
 import { retrievePassages, type RetrievedPassage } from '@/lib/retrieval'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { SOLVE_INSTRUCTIONS } from '@/lib/ai/solve-policy'
-import { trySolveMath, fStr, type Solved } from '@/lib/math-solver'
+import { trySolveMath, buildMathApproaches, type Solved } from '@/lib/math-solver'
 import tutorPromptJson from '../../../scripts/tutor-prompt.json'
 import { renderApproachesMarkdown, type StoredApproach } from '@/lib/answer-format'
 import { questionKey } from '@/lib/answer-store'
@@ -191,18 +191,11 @@ const TIER_NUM_PREDICT: Record<DetailTier, number> = {
 
 /** Deterministic result for questions the exact solver handled. */
 function buildMathResult(math: Solved, _scope: TutorScope): TutorResult {
-  const steps = (extra: string[]): StoredApproach => ({
-    label: 'Exact solution (deterministic maths solver)',
-    kind: 'derivation',
-    steps: extra,
-    answer: math.answer
-  })
-  const verify: StoredApproach = {
-    label: 'Substitution check',
-    kind: 'verification',
-    steps: [math.verification],
-    answer: math.answer
-  }
+  // 3-4 detailed teaching approaches, ALL computed exactly by the solver
+  // (worked method, alternative method, true substitution, concept check) —
+  // the user asked for detailed, step-by-step answers, and because every
+  // number here comes from exact fractions there is nothing to hallucinate.
+  const approaches: StoredApproach[] = buildMathApproaches(math)
   const summary =
     math.kind === 'arithmetic'
       ? `The result is ${math.answer}.`
@@ -211,7 +204,6 @@ function buildMathResult(math: Solved, _scope: TutorScope): TutorResult {
         : math.kind === 'infinite_solutions'
           ? 'Every value of the unknown(s) satisfies this — infinitely many solutions.'
           : `The solution is ${math.answer}.`
-  const approaches = [steps(math.steps), verify]
   const md = renderApproachesMarkdown(summary, approaches, [])
   return {
     answer_case: 'application',
