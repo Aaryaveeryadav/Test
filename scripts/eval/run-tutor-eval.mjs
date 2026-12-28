@@ -135,6 +135,9 @@ for (const entry of entries) {
     row.answer_case_match =
       entry.expected_answer_case == null ? null : row.answer_case === entry.expected_answer_case
     row.summary = String(parsed.summary ?? '').slice(0, 300)
+    // Persist the FULL answer text (summary + every approach step/answer) in
+    // the results JSON so per-entry diagnosis never requires re-running.
+    row.answer_text = answerText.slice(0, 8000)
 
     // --- metrics ---
     const answerText =

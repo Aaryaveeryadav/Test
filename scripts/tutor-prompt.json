@@ -1,5 +1,5 @@
 {
-  "version": "four-approaches-v6",
+  "version": "four-approaches-v7",
   "description": "Shared tutor prompt + generation settings. SINGLE SOURCE OF TRUTH: src/lib/ai/tutor.ts (app) and scripts/eval/lib.mjs (evaluation) both render their system prompt from this file so evaluation always measures exactly what ships. Change prompts HERE, never in a copy. Generation settings mirror src/lib/ai/ollama.ts options.",
   "generation": {
     "temperature": 0.2,
@@ -24,7 +24,7 @@
     ],
     "four_approach_contract": [
       "FOUR-APPROACH OUTPUT CONTRACT (for cases \"covered\" and \"application\"):",
-      "- \"approaches\" is an array of AT LEAST FOUR genuinely distinct, useful, COMPLETE approaches to the same question. Never satisfy the count with renamed copies, subparts, unfinished work or invented facts.",
+      "- \"approaches\" is an array of EXACTLY FOUR genuinely distinct, useful, COMPLETE approaches to the same question. Never satisfy the count with renamed copies, subparts, unfinished work or invented facts. If you can only find three, STOP and find a fourth route — an exact verification or a second developed explanation always exists.",
       "- Each approach: {\"label\": \"short name of the method\", \"kind\": \"derivation|explanation|verification|analogy\", \"steps\": [\"step 1\", \"step 2\", ...], \"answer\": \"final result of this approach\"}.",
       "- kind rules: derivation = an independent valid derivation; explanation = an alternative developed explanation (textbook style, cause-and-effect, comparison); verification = exact check by substitution/back-calculation; analogy = an accurate everyday analogy WITH its limits. Never label an explanation or verification as a derivation.",
       "- For calculations prefer independent valid derivations; when fewer than four exist, add substantive explanations or exact verification, honestly labelled.",

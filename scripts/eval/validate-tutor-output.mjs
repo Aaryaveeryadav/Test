@@ -8,6 +8,7 @@
  * disagreeing approach answers, missing [Competitive] labels, invalid
  * citation ids, and count/empty-step failures.
  */
+import { readFileSync } from 'node:fs'
 import { formatCheck, citationCheck, competitiveCheck, coverage, retrievalHit } from './lib.mjs'
 
 let pass = 0
@@ -137,6 +138,33 @@ const artifact = retrievalHit({ retrieval: { expect_chapter_title: 'Electricity'
 expect('doc-title luck no longer counts when real chapter differs (g08 artifact)', artifact.hit === false, JSON.stringify(artifact))
 const noMap = retrievalHit({ retrieval: { expect_chapter_title: 'Electricity' } }, [{ source_title: 'Electricity p12', content: 'x' }])
 expect('source_title fallback preserved when no chapter map', noMap.hit === true)
+
+// --- golden-variant hygiene: no combined 'A or B' phrases (a variant must be
+// ONE accepted phrasing — '3:1 or 1:2:1' could never match an answer saying
+// just '3:1', which under-scored g10 at 20%)
+for (const file of ['eval/golden-set.jsonl', 'eval/golden-math.jsonl']) {
+  const rows = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8')
+    .split('\n')
+    .filter((l) => l.trim() && !l.trim().startsWith('#'))
+    .map((l) => JSON.parse(l))
+  const bad = []
+  for (const r of rows) {
+    for (const alts of r.expected_points ?? []) {
+      for (const v of alts) if (/\bor\b/i.test(v)) bad.push(`${r.id}: ${v}`)
+    }
+  }
+  expect(`no combined 'A or B' variants in ${file}`, bad.length === 0, bad.join('; '))
+}
+{
+  const g10 = readFileSync(new URL('../../eval/golden-set.jsonl', import.meta.url), 'utf8')
+    .split('\n')
+    .filter((l) => l.trim() && !l.trim().startsWith('#'))
+    .map((l) => JSON.parse(l))
+    .find((r) => r.id === 'g10_recessive_f2')
+  const all = (g10?.expected_points ?? []).flat()
+  expect('g10: split ratio variants present (3:1 AND 1:2:1)', all.includes('3:1') && all.includes('1:2:1'))
+  expect('g10: Tt/tt genotype variants present', all.includes('Tt') && all.includes('tt'))
+}
 
 console.log(`\n=== Result: ${pass} passed, ${fail} failed ===`)
 process.exit(fail === 0 ? 0 : 1)
