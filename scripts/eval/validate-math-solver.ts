@@ -37,6 +37,19 @@ if (q1?.solved && q1.kind === 'linear') {
   expect('2x+3=11 verification passes', q1.verification.includes('✓'), q1.verification)
 }
 
+// The Science-chat screenshot case (PR #97) minus form:
+const q1m = trySolveMath('Solve 2x - 3 = 11.')
+expect('2x - 3 = 11 solved as linear', q1m?.solved === true && q1m.kind === 'linear')
+if (q1m?.solved && q1m.kind === 'linear') {
+  expect('2x-3=11 answer x = 7', q1m.answer.includes('x = 7'), q1m.answer)
+  // TRUE substitution into the ORIGINAL equation — regression: the old check
+  // only verified the collected form "2 × 7 = 14" (true but incomplete).
+  expect('minus-form verification substitutes into the ORIGINAL equation', /2 × 7 − 3 = 11/.test(q1m.verification), q1m.verification)
+  expect('minus-form verification states both sides equal', /both sides equal/.test(q1m.verification), q1m.verification)
+  expect('plus-form verification is a true substitution', trySolveMath('Solve 2x + 3 = 11.')?.verification.includes('2 × 4 + 3 = 11') ?? false, trySolveMath('Solve 2x + 3 = 11.')?.verification)
+  expect('system verification checks BOTH original equations', (trySolveMath('Solve 2x + 1y = 5 and x - y = 1.')?.verification ?? '').includes('BOTH original equations'))
+}
+
 const q2 = trySolveMath('Solve x² − 5x + 6 = 0.')
 expect('x² − 5x + 6 = 0 solved as quadratic', q2?.solved === true && q2.kind === 'quadratic')
 if (q2?.solved && q2.kind === 'quadratic') {
@@ -107,5 +120,4 @@ for (const bad of ['Solve ???', '', 'x = ', '2x + = 5', 'sin(x) = 0.5', 'x^2 + y
 }
 
 console.log(`\n=== Result: ${pass} passed, ${fail} failed ===`)
-if (fail > 0) process.exit(1)await t('single linear (minus form, the Science-chat screenshot case)', { expr: 'Solve 2x - 3 = 11.', answer: 'x = 7' })
-
+if (fail > 0) process.exit(1)

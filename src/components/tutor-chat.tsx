@@ -697,6 +697,9 @@ function AssistantMessage({ message, moreState }: { message: ChatMessageRow; mor
         {message.from_store ? (
           <Badge tone="green">⚡ Instant — from the answer store (GPU not needed)</Badge>
         ) : null}
+        {message.label && message.label !== badge?.text && !/answer store/i.test(message.label) ? (
+          <Badge tone="slate">{message.label}</Badge>
+        ) : null}
         {message.mode ? <Badge tone="slate">{message.mode}</Badge> : null}
       </div>
       {diagram ? <Diagram data={diagram} /> : null}

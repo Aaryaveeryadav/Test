@@ -295,6 +295,44 @@ function tryArithmetic(question: string, expr: string): Solved | null {
   }
 }
 
+
+/**
+ * TRUE substitution verification for a single-variable linear equation:
+ * both ORIGINAL sides are evaluated exactly at the root and compared
+ * ("2 × 7 − 3 = 11, right side 11 — both sides equal ✓"), not just the
+ * collected form (which showed "2 × 7 = 14 ✓" — true but incomplete).
+ * Falls back to the collected-form statement if evaluation fails.
+ */
+function linearVerification(eq: string, name: string, root: Frac, collectedOk: boolean): string {
+  const [lhsRaw, rhsRaw] = eq.split('=').map((side) => side.trim())
+  if (!lhsRaw || !rhsRaw) return collectedOk ? `Substitution check: ${fStr(root)} satisfies the collected equation ✓` : 'substitution failed'
+  const substitute = (side: string): string =>
+    side
+      .replace(new RegExp(`(?<=\\d)(?=${name})`, 'g'), '*')
+      .replace(new RegExp(`\\b${name}\\b`, 'g'), fStr(root))
+  try {
+    const lv = evaluateExpression(substitute(lhsRaw))
+    const rv = evaluateExpression(substitute(rhsRaw))
+    if (!lv || !rv) throw new Error('n/a')
+    const show = (side: string) =>
+      substitute(side)
+        .replace(/\*/g, ' × ')
+        .replace(/-/g, ' − ')
+        .replace(/\s+/g, ' ')
+        .trim()
+    if (fEq(lv, rv)) {
+      // don't print "11 = 11" — show the right side's expression only when it IS one
+      const rhsText = show(rhsRaw) === fStr(rv) ? fStr(rv) : `${show(rhsRaw)} = ${fStr(rv)}`
+      return `Substitution check: left side ${show(lhsRaw)} = ${fStr(lv)}, right side ${rhsText} — both sides equal ✓`
+    }
+    return collectedOk
+      ? `Substitution check: collected form verified (${fStr(root)} satisfies it), but original sides differ (${fStr(lv)} vs ${fStr(rv)}) — mismatch`
+      : 'substitution failed'
+  } catch {
+    return collectedOk ? `Substitution check: ${fStr(root)} satisfies the collected equation ✓` : 'substitution failed'
+  }
+}
+
 function trySingleEquation(question: string, eq: string): Solved | null {
   // quadratic?  ax^2 + bx + c = 0
   if (/\^2/.test(eq)) return tryQuadratic(question, eq)
@@ -321,7 +359,7 @@ function trySingleEquation(question: string, eq: string): Solved | null {
         root,
         answer: `${name} = ${fStr(root)}`,
         steps,
-        verification: ok ? `Substitution check: ${fStr(c)} × ${fStr(root)} = ${fStr(constant)} ✓` : 'substitution failed'
+        verification: linearVerification(eq, name, root, ok)
       }
     }
     if (vars.length === 0) {
