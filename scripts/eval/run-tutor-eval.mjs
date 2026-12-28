@@ -48,7 +48,9 @@ const model = flag('model', DEFAULT_CHAT_MODEL)
 // take 60-120 s more. The app route already raised ITS budget to 285 s for
 // exactly this reason; the eval must not keep a 120 s default or every entry
 // after an idle period dies with "aborted due to timeout".
-const timeoutMs = Number(flag('timeout', 285000))
+// This is a LOCAL script — no serverless platform kill applies (unlike the
+// app route). 420s absorbs laptop-GPU thermal throttling on long runs.
+const timeoutMs = Number(flag('timeout', 420000))
 const judgeModel = flag('judge', null)
 const limit = Number(flag('limit', Infinity))
 const tag = flag('tag', null)
@@ -110,15 +112,25 @@ for (const entry of entries) {
       subjectName: scope.subjectName,
       chapterTitle: entry.chapter_title ?? null
     })
-    const res = await chatJson(model, system, buildEvalUserPrompt(passages, entry.question), timeoutMs)
+    // One automatic retry with a cooldown on timeout: long runs throttle the
+    // laptop GPU (clocks drop after ~15 min of continuous generation), so a
+    // 20 s pause often rescues the entry without manual intervention.
+    let res = await chatJson(model, system, buildEvalUserPrompt(passages, entry.question), timeoutMs)
+    if (!res.ok && res.error?.includes('timeout')) {
+      console.log(`  · ${entry.id}: timeout — cooling down 20 s, then retrying once…`)
+      await new Promise((r) => setTimeout(r, 20_000))
+      const retried = await chatJson(model, system, buildEvalUserPrompt(passages, entry.question), timeoutMs)
+      if (retried.ok || retried.error?.includes('timeout')) res = retried
+    }
     row.latency_ms = res.latencyMs
     if (!res.ok) {
       row.error = res.error
+      if (res.error?.includes('timeout')) row.timed_out = true
       results.push(row)
       console.log(
         `- ${entry.id}: ERROR ${res.error}` +
           (res.error?.includes('timeout')
-            ? ' — cold model? Warm it once with: ollama run llama3.1:8b "hi" (then exit), or raise --timeout'
+            ? ' — GPU likely thermally throttled: let it cool, ensure the power plan is High Performance, or raise --timeout'
             : '')
       )
       continue
