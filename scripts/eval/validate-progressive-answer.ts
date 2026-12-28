@@ -170,7 +170,7 @@ await test('prompt JSON: single_approach_contract exists, NOT in default render 
   assert.ok(Array.isArray(p.prompt.single_approach_contract), 'single_approach_contract block missing')
   assert.ok(!p._render_order.includes('single_approach_contract'), 'eval must keep rendering the FULL contract by default')
   assert.ok(p._render_order.includes('four_approach_contract'), 'four_approach_contract must stay in the eval render order')
-  assert.match(p.version, /v6$/, 'prompt version should be bumped to v6')
+  assert.match(p.version, /v7$/, 'prompt version should be bumped to v7')
 })
 
 await test('answer-agreement: same-result phrasings agree (containment, overlap, fraction=decimal)', () => {
