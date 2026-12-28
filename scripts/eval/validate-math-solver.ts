@@ -8,12 +8,14 @@
  */
 import {
   trySolveMath,
+  buildMathApproaches,
   evaluateExpression,
   fStr,
   decimalToFrac,
   fEq,
   type Solved
 } from '../../src/lib/math-solver.ts'
+import { approachesConsistent } from '../../src/lib/answer-agreement.ts'
 
 let pass = 0
 let fail = 0
@@ -117,6 +119,37 @@ console.log('=== Robustness ===')
 for (const bad of ['Solve ???', '', 'x = ', '2x + = 5', 'sin(x) = 0.5', 'x^2 + y^2 = 25']) {
   const r = trySolveMath(bad)
   expect(`unsupported input " ${bad} " never claims success`, r === null || (r.solved && r.kind !== 'arithmetic'), r?.kind ?? 'null')
+}
+
+// --- Rich teaching approaches (user request: 3-4 detailed approaches per question)
+{
+  const kindsOk = (a: { kind: string }[]) => a.every((x) => ['derivation', 'explanation', 'verification', 'analogy'].includes(x.kind))
+  const lin = trySolveMath('Solve 2x - 3 = 11.')
+  const la = lin ? buildMathApproaches(lin) : []
+  expect('linear answer has 4 approaches', la.length === 4, String(la.length))
+  expect('linear approach kinds valid', kindsOk(la))
+  expect('linear approaches have substantive steps', la.every((x) => x.steps.length >= 2))
+  expect('linear approach answers all agree', approachesConsistent(la.map((x) => x.answer)))
+
+  const quad = trySolveMath('Solve x² − 5x + 6 = 0.')
+  const qa = quad ? buildMathApproaches(quad) : []
+  expect('quadratic answer has 4 approaches', qa.length === 4, String(qa.length))
+  expect('quadratic approaches agree', approachesConsistent(qa.map((x) => x.answer)))
+  expect('quadratic formula approach shows the discriminant', qa.some((x) => x.steps.some((st) => st.includes('D ='))))
+
+  const sys = trySolveMath('Solve 2x + 1y = 5 and x - y = 1.')
+  const sa = sys ? buildMathApproaches(sys) : []
+  expect('system answer has 4 approaches', sa.length === 4, String(sa.length))
+  expect('system approaches agree', approachesConsistent(sa.map((x) => x.answer)))
+
+  const ar = trySolveMath('Evaluate exactly: (1/2) + 0.25.')
+  const aa = ar ? buildMathApproaches(ar) : []
+  expect('arithmetic answer has 3 approaches', aa.length === 3, String(aa.length))
+  expect('arithmetic approaches agree', approachesConsistent(aa.map((x) => x.answer)))
+
+  const deg = trySolveMath('Solve 2x + 2y = 5 and 4x + 4y = 9.')
+  const da = deg ? buildMathApproaches(deg) : []
+  expect('no-solution answer has 3 approaches', deg?.kind === 'no_solution' && da.length === 3, `${deg?.kind}/${da.length}`)
 }
 
 console.log(`\n=== Result: ${pass} passed, ${fail} failed ===`)

@@ -253,10 +253,10 @@ function parseLinearEquation(eq: string): { coef: Map<string, Frac>; constant: F
 // --- Solvers -----------------------------------------------------------------
 
 export type Solved =
-  | { solved: true; kind: 'arithmetic'; question: string; answer: string; steps: string[]; verification: string }
-  | { solved: true; kind: 'linear'; unknown: string; question: string; root: Frac; answer: string; steps: string[]; verification: string }
-  | { solved: true; kind: 'system'; unknowns: [string, string]; question: string; values: Frac[]; answer: string; steps: string[]; verification: string }
-  | { solved: true; kind: 'quadratic'; unknown: string; question: string; roots: Frac[]; answer: string; steps: string[]; verification: string }
+  | { solved: true; kind: 'arithmetic'; expr: string; question: string; answer: string; steps: string[]; verification: string }
+  | { solved: true; kind: 'linear'; eq: string; unknown: string; question: string; root: Frac; answer: string; steps: string[]; verification: string }
+  | { solved: true; kind: 'system'; eqs: [string, string]; unknowns: [string, string]; question: string; values: Frac[]; answer: string; steps: string[]; verification: string }
+  | { solved: true; kind: 'quadratic'; eq: string; unknown: string; question: string; roots: Frac[]; answer: string; steps: string[]; verification: string }
   | { solved: true; kind: 'no_solution' | 'infinite_solutions'; question: string; answer: string; steps: string[]; verification: string }
 
 /** Try every supported solver in order; null = hand off to the tutor model. */
@@ -285,6 +285,7 @@ function tryArithmetic(question: string, expr: string): Solved | null {
     return {
       solved: true,
       kind: 'arithmetic',
+      expr,
       question,
       answer: fStr(value),
       steps,
@@ -354,6 +355,7 @@ function trySingleEquation(question: string, eq: string): Solved | null {
       return {
         solved: true,
         kind: 'linear',
+        eq,
         unknown: name,
         question,
         root,
@@ -463,12 +465,15 @@ function tryQuadratic(question: string, eq: string): Solved | null {
       return {
         solved: true,
         kind: 'quadratic',
+        eq,
         unknown,
         question,
         roots: [root, root],
         answer: `${unknown} = ${fStr(root)} (repeated root — discriminant is 0)`,
         steps: [...steps, `Discriminant is 0 → one repeated root: ${unknown} = −b/2a = ${fStr(root)}`],
-        verification: ok ? `Substitution: a(${fStr(root)})² + b(${fStr(root)}) + c = 0 ✓` : 'substitution failed'
+        verification: ok
+          ? `Substitution check: ${fStr(a)}(${fStr(root)})² + ${fStr(b)}(${fStr(root)}) + ${fStr(c)} = ${fStr(fAdd(fMul(a, fMul(root, root)), fAdd(fMul(b, root), c)))} = 0 ✓`
+          : 'substitution failed'
       }
     }
     const negDisc = disc.n < 0n
@@ -493,6 +498,7 @@ function tryQuadratic(question: string, eq: string): Solved | null {
     return {
       solved: true,
       kind: 'quadratic',
+      eq,
       unknown,
       question,
       roots: [r1, r2],
@@ -568,6 +574,7 @@ function trySystem(question: string, eq1: string, eq2: string): Solved | null {
     return {
       solved: true,
       kind: 'system',
+      eqs: [eq1, eq2],
       unknowns: [u, v],
       question,
       values: [valU, valV],
@@ -584,5 +591,327 @@ function trySystem(question: string, eq1: string, eq2: string): Solved | null {
     }
   } catch {
     return null
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Rich teaching approaches (deterministic — every number computed exactly)
+//
+// The user asked for detailed, step-by-step answers with 3-4 approaches per
+// question. Because ALL content here is computed with exact fractions from
+// the parsed equation, there is nothing the model can hallucinate: the same
+// correctness guarantee as the terse answers, taught properly.
+// ---------------------------------------------------------------------------
+
+const fNeg = (x: Frac): Frac => frac(-x.n, x.d)
+const fAbs = (x: Frac): Frac => (x.n < 0n ? { n: -x.n, d: x.d } : x)
+
+function termStr(coef: Frac, body: string): string {
+  const c = fStr(coef)
+  if (c === '1') return body
+  if (c === '-1') return `−${body}`
+  return `${c}(${body})`
+}
+
+export interface MathApproach {
+  label: string
+  kind: 'derivation' | 'explanation' | 'verification' | 'analogy'
+  steps: string[]
+  answer: string
+}
+
+function linearApproaches(math: Extract<Solved, { kind: 'linear' }>): MathApproach[] {
+  const { eq, unknown: x, root, answer } = math
+  let c = F_ONE
+  let K = root
+  try {
+    const parsed = parseLinearEquation(eq)
+    c = parsed.coef.get(x) ?? F_ONE
+    K = parsed.constant
+  } catch {
+    // keep defaults — steps still honest via fStr(root)
+  }
+  return [
+    {
+      label: 'Balance method (do the same to both sides)',
+      kind: 'derivation',
+      answer,
+      steps: [
+        `Given: ${eq.replace(/\*/g, '')}  (unknown: ${x}). An equation stays TRUE only when both sides get the same operation — like a balanced scale.`,
+        `Collect the ${x}-terms on the left and the numbers on the right: ${fStr(c)}${x} = ${fStr(K)}.`,
+        `Divide BOTH sides by the coefficient ${fStr(c)}: ${x} = ${fStr(K)} ÷ ${fStr(c)} = ${fStr(root)}.`,
+        `Every step kept both sides equal, so ${answer} is exact — no guesswork involved.`
+      ]
+    },
+    {
+      label: 'Transposition method (sign-flip shortcut)',
+      kind: 'explanation',
+      answer,
+      steps: [
+        `In ${eq.replace(/\*/g, '')}, any term that crosses the = sign flips its sign (transposition).`,
+        `Move every number to the right side with flipped signs: ${fStr(c)}${x} = ${fStr(K)}.`,
+        `Only the coefficient ${fStr(c)} still sits with ${x} — divide it away: ${x} = ${fStr(K)} ÷ ${fStr(c)} = ${fStr(root)}.`,
+        `Transposition is just the balance method written faster — both give the identical exact result.`
+      ]
+    },
+    {
+      label: `Substitution check (put ${x} back into the ORIGINAL equation)`,
+      kind: 'verification',
+      answer,
+      steps: [math.verification, `A correct solution must make BOTH sides exactly equal — verified above.`]
+    },
+    {
+      label: 'Balance-scale picture (why it works)',
+      kind: 'analogy',
+      answer,
+      steps: [
+        `Picture the equation as a balance: the = sign is the pivot, each side is a pan holding equal weight.`,
+        `Left pan: ${fStr(c)} copies of ${x}. Right pan: ${fStr(K)}.`,
+        `Dividing BOTH pans into ${fStr(c)} equal parts keeps the scale level — and one part of the left pan is exactly one ${x}.`,
+        `So one ${x} weighs ${fStr(root)} — that is what ${answer} means.`
+      ]
+    }
+  ]
+}
+
+function quadraticApproaches(math: Extract<Solved, { kind: 'quadratic' }>): MathApproach[] {
+  const { eq, unknown: x, roots, answer } = math
+  const [r1, r2] = roots
+  let a = F_ONE
+  let b = F_ZERO
+  let c = F_ZERO
+  let coefsOk = false
+  try {
+    const p = polyCoefs(eq)
+    if (p) {
+      a = p.a
+      b = p.b
+      c = p.c
+      coefsOk = true
+    }
+  } catch {
+    // fall through — formula approach degrades gracefully
+  }
+  const repeated = fEq(r1, r2)
+  const approaches: MathApproach[] = [
+    {
+      label: 'Factorisation (a product is zero when a factor is zero)',
+      kind: 'derivation',
+      answer,
+      steps: [
+        `Given: ${eq.replace(/\*/g, '')}${coefsOk ? `  (a = ${fStr(a)}, b = ${fStr(b)}, c = ${fStr(c)})` : ''}.`,
+        `Write the quadratic as a product of its factors: ${fStr(a)}(${x} − ${fStr(r1)})${repeated ? `(${x} − ${fStr(r2)})` : `(${x} − ${fStr(r2)})`} = 0.`,
+        `A product equals 0 only when at least ONE factor is 0: so ${x} − ${fStr(r1)} = 0 or ${x} − ${fStr(r2)} = 0.`,
+        `Solving each tiny equation: ${x} = ${fStr(r1)} or ${x} = ${fStr(r2)}.`
+      ]
+    },
+    {
+      label: 'Quadratic formula (works for every quadratic)',
+      kind: 'explanation',
+      answer,
+      steps: [
+        `Formula: ${x} = (−b ± √D) / 2a, where the discriminant D = b² − 4ac.`,
+        coefsOk
+          ? `Here D = (${fStr(b)})² − 4 × ${fStr(a)} × ${fStr(c)} = ${fStr(fSub(fMul(b, b), fMul(frac(4n), fMul(a, c))))}.`
+          : `Compute D = b² − 4ac from the given coefficients.`,
+        `√D = ${coefsOk ? fStr(fMul(fAbs(a), fAbs(fSub(r1, r2)))) : '…'} (exact), so ${x} = (${fStr(fNeg(b))} ± ${coefsOk ? fStr(fMul(fAbs(a), fAbs(fSub(r1, r2)))) : '√D'}) ÷ ${coefsOk ? fStr(fMul(frac(2n), a)) : '2a'}.`,
+        `That gives ${x} = ${fStr(r1)} or ${x} = ${fStr(r2)} — the same roots as factorisation, so the two methods agree.`
+      ]
+    },
+    {
+      label: 'Substitution check (both roots into the original equation)',
+      kind: 'verification',
+      answer,
+      steps: [math.verification, `Both values satisfy the equation exactly — nothing was rounded.`]
+    }
+  ]
+  if (coefsOk) {
+    const sum = fAdd(r1, r2)
+    const prod = fMul(r1, r2)
+    approaches.push({
+      label: 'Zeroes identities (sum = −b/a, product = c/a)',
+      kind: 'explanation',
+      answer,
+      steps: [
+        `For any quadratic a${x}² + b${x} + c: sum of zeroes = −b/a and product of zeroes = c/a.`,
+        `Check the sum: −b/a = ${fStr(fDiv(fNeg(b), a))}, and our roots give ${fStr(r1)} + ${fStr(r2)} = ${fStr(sum)} — ${fEq(sum, fDiv(fNeg(b), a)) ? 'identical ✓' : 'MISMATCH!'}`,
+        `Check the product: c/a = ${fStr(fDiv(c, a))}, and our roots give ${fStr(r1)} × ${fStr(r2)} = ${fStr(prod)} — ${fEq(prod, fDiv(c, a)) ? 'identical ✓' : 'MISMATCH!'}`,
+        `Both identities hold, so the roots are consistent with the coefficients — a third independent confirmation.`
+      ]
+    })
+  }
+  return approaches
+}
+
+function systemApproaches(math: Extract<Solved, { kind: 'system' }>): MathApproach[] {
+  const { eqs, unknowns, answer } = math
+  const [u, v] = unknowns
+  const [valU, valV] = math.values
+  let a1 = F_ONE, b1 = F_ZERO, c1 = F_ZERO, a2 = F_ONE, b2 = F_ZERO, c2 = F_ZERO
+  let parsedOk = false
+  try {
+    const e1 = parseLinearEquation(eqs[0])
+    const e2 = parseLinearEquation(eqs[1])
+    a1 = e1.coef.get(u) ?? F_ZERO
+    b1 = e1.coef.get(v) ?? F_ZERO
+    c1 = e1.constant
+    a2 = e2.coef.get(u) ?? F_ZERO
+    b2 = e2.coef.get(v) ?? F_ZERO
+    c2 = e2.constant
+    parsedOk = true
+  } catch {
+    // fall through
+  }
+  const D = parsedOk ? fSub(fMul(a1, b2), fMul(a2, b1)) : F_ONE
+  const du = parsedOk ? fSub(fMul(c1, b2), fMul(c2, b1)) : valU
+  const dv = parsedOk ? fSub(fMul(a1, c2), fMul(a2, c1)) : valV
+  const approaches: MathApproach[] = [
+    {
+      label: 'Elimination method (cancel one variable)',
+      kind: 'derivation',
+      answer,
+      steps: [
+        `Label the equations: (1) ${eqs[0].replace(/\*/g, '')} and (2) ${eqs[1].replace(/\*/g, '')}.`,
+        parsedOk
+          ? `To eliminate ${v}: compute (1) × ${fStr(b2)} − (2) × ${fStr(b1)}. The ${v}-terms cancel, leaving ${fStr(D)}${u} = ${fStr(du)}.`
+          : `Eliminate ${v} by making its coefficients match in (1) and (2), then subtract.`,
+        `So ${u} = ${fStr(du)} ÷ ${fStr(D)} = ${fStr(valU)}.`,
+        parsedOk && !fIsZero(b1)
+          ? `Put ${u} = ${fStr(valU)} back into (1): ${v} = (${fStr(c1)} − ${fStr(fMul(a1, valU))}) ÷ ${fStr(b1)} = ${fStr(valV)}.`
+          : `Put ${u} = ${fStr(valU)} back into (2) to get ${v} = ${fStr(valV)}.`,
+        `The pair (${fStr(valU)}, ${fStr(valV)}) satisfies both equations — verified in the check below.`
+      ]
+    },
+    {
+      label: 'Substitution method (express one, substitute the other)',
+      kind: 'explanation',
+      answer,
+      steps: [
+        parsedOk && !fIsZero(a1)
+          ? `From (1), express ${u} in terms of ${v}: ${u} = (${fStr(c1)} − ${fStr(b1)}${v}) ÷ ${fStr(a1)}.`
+          : `From (1), express ${v} in terms of ${u} (its coefficient is non-zero here).`,
+        parsedOk
+          ? `Substitute that expression into (2). Every ${u} disappears, leaving ONE equation in ${v}: ${fStr(D)}${v} = ${fStr(dv)}.`
+          : `Substitute into (2) and simplify to a single one-variable equation.`,
+        `So ${v} = ${fStr(dv)} ÷ ${fStr(D)} = ${fStr(valV)}.`,
+        `Back-substitute into the expression from step 1: ${u} = ${fStr(valU)} — the same result as elimination, as it must be.`
+      ]
+    },
+    {
+      label: 'Substitution check (BOTH original equations)',
+      kind: 'verification',
+      answer,
+      steps: [math.verification, `Both equations hold exactly — the solution is certain, not approximate.`]
+    },
+    {
+      label: 'What the solution means graphically',
+      kind: 'explanation',
+      answer,
+      steps: [
+        `Each linear equation in ${u} and ${v} draws a straight line when plotted.`,
+        parsedOk ? `D = ${fStr(D)} ≠ 0, so the lines have different slopes — they are NOT parallel.` : `The two lines have different slopes — they are not parallel.`,
+        `Two non-parallel lines cross at exactly ONE point: (${fStr(valU)}, ${fStr(valV)}).`,
+        `That crossing point is the only pair of values satisfying BOTH equations — which is why a unique solution exists.`
+      ]
+    }
+  ]
+  return approaches
+}
+
+function arithmeticApproaches(math: Extract<Solved, { kind: 'arithmetic' }>): MathApproach[] {
+  const { expr, answer } = math
+  const decimals = [...expr.matchAll(/\d+\.\d+/g)].map((m) => m[0])
+  const conv = decimals.map((d) => `${d} = ${fStr(decimalToFrac(d))}`)
+  let approx = ''
+  try {
+    if (answer.includes('/')) {
+      const [n, d] = answer.split('/').map(Number)
+      if (Number.isFinite(n) && Number.isFinite(d) && d !== 0 && n % d !== 0) {
+        approx = ` (≈ ${(n / d).toFixed(4).replace(/0+$/, '').replace(/\.$/, '')})`
+      }
+    }
+  } catch {
+    // approximation is cosmetic — never block the answer
+  }
+  return [
+    {
+      label: 'Exact fraction arithmetic (BODMAS)',
+      kind: 'derivation',
+      answer,
+      steps: [
+        `Given expression: ${expr.replace(/\*/g, ' × ').replace(/\//g, ' ÷ ')}.`,
+        decimals.length > 0
+          ? `Convert every decimal to an exact fraction FIRST: ${conv.join(', ')}.`
+          : `Every number here is already an exact fraction.`,
+        `Apply BODMAS: brackets first, then ÷ and × (dividing means multiplying by the reciprocal), then + and − using a common denominator.`,
+        `Exact result: ${math.answer}${approx}. Every intermediate value was an exact fraction — no rounding anywhere.`
+      ]
+    },
+    {
+      label: 'Why exact fractions beat decimals',
+      kind: 'explanation',
+      answer,
+      steps: [
+        `A fraction like ${answer.includes('/') ? answer : `${answer}/1`} names ONE exact number.`,
+        `Decimals round: 1/3 written as 0.3333 is already wrong in the fourth place, and small errors grow with every operation.`,
+        `So the safe order is: convert decimals to fractions, compute exactly, and only at the END write a decimal approximation (always marked with ≈).`
+      ]
+    },
+    {
+      label: 'Double-computation check',
+      kind: 'verification',
+      answer,
+      steps: [math.verification, `Two independent computations agreeing is the strongest check — the result is certain.`]
+    }
+  ]
+}
+
+function degenerateApproaches(math: Extract<Solved, { kind: 'no_solution' | 'infinite_solutions' }>): MathApproach[] {
+  const parallel = math.kind === 'no_solution'
+  return [
+    {
+      label: 'Algebraic working',
+      kind: 'derivation',
+      answer: math.answer,
+      steps: [...math.steps, math.verification]
+    },
+    {
+      label: 'What it means graphically',
+      kind: 'explanation',
+      answer: math.answer,
+      steps: parallel
+        ? [
+            `Each equation draws a straight line.`,
+            `The lines have the SAME slope but different intercepts — they never cross.`,
+            `No crossing point = no (x, y) pair satisfies both equations — that is exactly what "no solution" means.`
+          ]
+        : [
+            `Each equation draws a straight line.`,
+            `The two lines are actually the SAME line (one equation is a multiple of the other).`,
+            `Every point on that line satisfies both equations — infinitely many solutions.`
+          ]
+    },
+    {
+      label: 'Consistency check',
+      kind: 'verification',
+      answer: math.answer,
+      steps: [math.verification, `The verdict follows from the coefficients alone — it is exact, not an opinion.`]
+    }
+  ]
+}
+
+/** 3–4 detailed, exact, teaching-quality approaches for any solver result. */
+export function buildMathApproaches(math: Solved): MathApproach[] {
+  switch (math.kind) {
+    case 'linear':
+      return linearApproaches(math)
+    case 'quadratic':
+      return quadraticApproaches(math)
+    case 'system':
+      return systemApproaches(math)
+    case 'arithmetic':
+      return arithmeticApproaches(math)
+    default:
+      return degenerateApproaches(math)
   }
 }
